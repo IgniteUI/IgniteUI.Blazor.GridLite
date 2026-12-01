@@ -15,6 +15,8 @@ internal static class JSLoader
         }
         catch (JSDisconnectedException)
         {
+            // The guard is required by the BL0016 analyzer (.NET 11 SDK). Null means only "the circuit is gone";
+            // keep the catch narrow so any other load failure still surfaces.
             return null;
         }
     }

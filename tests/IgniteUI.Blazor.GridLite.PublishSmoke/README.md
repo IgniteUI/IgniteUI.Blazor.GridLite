@@ -41,13 +41,13 @@ Three gates, in order of what they can see:
 | Click `Price greater than 10`       | two rows remain                                  | the numeric search term no longer serializes through the library's reflection-based path                                    |
 | Browser console                     | no errors (a stray `favicon` 404 is fine)        | anything else: investigate                                                                                                  |
 
-The checklist is automated as `TrimmedPublishSmokeTest` in `IgniteUI.Blazor.GridLite.IntegrationTests` (`Category=TrimmedPublish`, runs in CI after the publish step). The automation also covers the `filtered` event payload, which the page only receives from grid-lite's filter row. It serves the net11.0 publish output, publishing it on demand if missing, so locally it's just:
+The checklist is automated as `TrimmedPublishSmokeTest` in `IgniteUI.Blazor.GridLite.IntegrationTests` (`Category=TrimmedPublish`, runs in CI after the publish step). The automation also covers the `filtered` event payload, which the page only receives from grid-lite's filter row. It runs once per TFM (net10.0 and net11.0) against that TFM's publish output, publishing it on demand if missing, so locally it's just:
 
 ```bash
 dotnet test tests/IgniteUI.Blazor.GridLite.IntegrationTests --filter Category=TrimmedPublish --settings .runsettings
 ```
 
-The manual browser pass above remains useful for the other TFMs and for linker experiments.
+The manual browser pass above remains useful for linker experiments.
 
 ## Wasm AOT
 

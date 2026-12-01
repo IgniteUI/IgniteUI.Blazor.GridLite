@@ -13,7 +13,8 @@ namespace IgniteUI.Blazor.GridLite.IntegrationTests.Infrastructure;
 /// </summary>
 internal sealed class TrimmedPublishServer : IAsyncDisposable
 {
-    private const string Tfm = "net11.0";
+    // The per-TFM fixtures can start together; publishes of one project share obj/, so they run one at a time.
+    private static readonly Lock publishLock = new();
 
     private readonly WebApplication app;
 
@@ -25,9 +26,9 @@ internal sealed class TrimmedPublishServer : IAsyncDisposable
         BaseUrl = baseUrl;
     }
 
-    public static async Task<TrimmedPublishServer> StartAsync()
+    public static async Task<TrimmedPublishServer> StartAsync(string tfm)
     {
-        var files = new PhysicalFileProvider(EnsurePublished());
+        var files = new PhysicalFileProvider(EnsurePublished(tfm));
 
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -52,16 +53,17 @@ internal sealed class TrimmedPublishServer : IAsyncDisposable
         await app.DisposeAsync().ConfigureAwait(false);
     }
 
-    private static string EnsurePublished()
+    private static string EnsurePublished(string tfm)
     {
         var repoRoot = FindRepoRoot();
         var wwwroot = Path.Combine(repoRoot, "tests", "IgniteUI.Blazor.GridLite.PublishSmoke",
-            "bin", "Release", Tfm, "publish", "wwwroot");
+            "bin", "Release", tfm, "publish", "wwwroot");
 
+        using var _ = publishLock.EnterScope();
         if (!File.Exists(Path.Combine(wwwroot, "index.html")))
         {
             var publish = new ProcessStartInfo("dotnet",
-                $"publish tests/IgniteUI.Blazor.GridLite.PublishSmoke -c Release -f {Tfm} --nologo")
+                $"publish tests/IgniteUI.Blazor.GridLite.PublishSmoke -c Release -f {tfm} --nologo")
             {
                 WorkingDirectory = repoRoot,
                 RedirectStandardOutput = true,

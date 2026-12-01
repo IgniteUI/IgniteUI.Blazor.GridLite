@@ -123,6 +123,7 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             blazorIgbGridLite = await JSLoader.LoadAsync(JSRuntime);
 
+            // The circuit disconnected mid-import (see JSLoader); stop before Rendered reports a render that never happened.
             if (blazorIgbGridLite is null)
                 return;
 
