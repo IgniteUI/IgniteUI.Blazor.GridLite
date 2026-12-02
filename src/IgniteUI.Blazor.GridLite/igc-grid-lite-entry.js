@@ -8,6 +8,13 @@ export const blazor_igc_grid_lite = {
   dotNetRefs: new Map(),
   // An AbortController per grid; aborting it removes that grid's event listeners.
   listeners: new Map(),
+  // Rows from setColumnarData, waiting for the grid's renderGrid call.
+  pendingData: new Map(),
+
+  // This module's URL, so JSHost imports the same instance (Internal/ColumnarInterop.cs).
+  moduleUrl() {
+    return import.meta.url;
+  },
 
   renderGrid(dotNetObject, gridElement, options) {
     const config = JSON.parse(options);
@@ -16,7 +23,10 @@ export const blazor_igc_grid_lite = {
       IgcGridLite.register();
     }
 
-    gridElement.data = config.data;
+    // Without config.data the rows came through setColumnarData.
+    const pending = this.pendingData.get(config.id);
+    this.pendingData.delete(config.id);
+    gridElement.data = config.data !== undefined ? config.data : (pending ?? []);
 
     if (config.autoGenerate !== undefined) {
       gridElement.autoGenerate = config.autoGenerate;
@@ -172,6 +182,7 @@ export const blazor_igc_grid_lite = {
   },
 
   destroyGrid(id) {
+    this.pendingData.delete(id);
     const grid = this.grids.get(id);
     if (grid) {
       this.listeners.get(id).abort();
@@ -192,3 +203,122 @@ export const blazor_igc_grid_lite = {
     return grid ? grid.totalItems : 0;
   },
 };
+
+// Column kinds, as in Internal/ColumnarBatch.cs (ColumnarKind).
+const NUMBER = 0;
+const BOOLEAN = 1;
+const STRING = 2;
+const OBJECT = 3;
+const KIND_MASK = 3;
+const MISSING_AS_NULL = 4;
+
+let utf16Decoder;
+
+/**
+ * Called synchronously through [JSImport] on Blazor WebAssembly (Internal/ColumnarInterop.cs) instead of sending
+ * `data` in the config. Builds the same rows JSON.parse would. With `render`, they wait for renderGrid; otherwise they
+ * replace the grid's data.
+ */
+export function setColumnarData(id, render, count, names, kinds, parents, numbers, chars, lengths) {
+  const grid = blazor_igc_grid_lite.grids.get(id);
+  if (!render && !grid) {
+    return;
+  }
+
+  // MemoryViews are only valid during this call: copy them out.
+  const rows = decodeColumnarRows(
+    count,
+    names,
+    kinds.slice(),
+    parents.slice(),
+    numbers.slice(),
+    chars.slice(),
+    lengths.slice(),
+  );
+
+  if (render) {
+    blazor_igc_grid_lite.pendingData.set(id, rows);
+  } else {
+    grid.data = rows;
+  }
+}
+
+function decodeColumnarRows(count, names, kinds, parents, numbers, chars, lengths) {
+  // All strings in one decode; ignoreBOM keeps a leading U+FEFF as text.
+  if (!utf16Decoder) {
+    utf16Decoder = new TextDecoder('utf-16le', { ignoreBOM: true });
+  }
+  const text = chars.length > 0 ? utf16Decoder.decode(chars) : '';
+
+  // Each column owns `count` slots of `numbers` or `lengths`; string columns' text is back to back in `text`.
+  const columns = [];
+  let numberBlock = 0;
+  let stringBlock = 0;
+  let textAt = 0;
+  for (let c = 0; c < names.length; c++) {
+    const kind = kinds[c] & KIND_MASK;
+    const column = {
+      name: names[c],
+      kind,
+      parent: parents[c],
+      missingAsNull: (kinds[c] & MISSING_AS_NULL) !== 0,
+      base: 0,
+      at: 0,
+    };
+    if (kind === STRING) {
+      column.base = count * stringBlock++;
+      column.at = textAt;
+      for (let i = 0; i < count; i++) {
+        const length = lengths[column.base + i];
+        if (length > 0) {
+          textAt += length;
+        }
+      }
+    } else {
+      column.base = count * numberBlock++;
+    }
+    columns.push(column);
+  }
+
+  // Per row, the nested object each object column made (undefined where it is missing). A nested object's
+  // properties come after its column, so their target is always set first.
+  const objects = new Array(columns.length);
+  const rows = new Array(count);
+  for (let i = 0; i < count; i++) {
+    const row = {};
+    for (let c = 0; c < columns.length; c++) {
+      const column = columns[c];
+      const target = column.parent < 0 ? row : objects[column.parent];
+      if (column.kind === STRING) {
+        const length = lengths[column.base + i];
+        if (length >= 0) {
+          // Text is sent even under a missing object, so the position moves on regardless.
+          const at = column.at;
+          column.at += length;
+          if (target) {
+            target[column.name] = text.substring(at, at + length);
+          }
+        } else if (target && column.missingAsNull) {
+          target[column.name] = null;
+        }
+        continue;
+      }
+
+      const value = numbers[column.base + i];
+      if (column.kind === OBJECT) {
+        objects[c] = target && value === value ? {} : undefined;
+      }
+      if (!target) {
+        continue;
+      }
+      if (value === value) {
+        target[column.name] = column.kind === OBJECT ? objects[c] : column.kind === BOOLEAN ? value === 1 : value;
+      } else if (column.missingAsNull) {
+        target[column.name] = null;
+      }
+    }
+    rows[i] = row;
+  }
+
+  return rows;
+}
