@@ -21,6 +21,8 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <remarks>
     /// Serialized with reflection, keeping the C# property names. With full trimming the public properties of
     /// <typeparamref name="TItem"/> are kept; complex types nested in it must be preserved by the app.
+    /// On Blazor WebAssembly, items with only string, number, boolean, date or enum properties, or nested objects of
+    /// them, are sent as columns instead, and arrive as the same objects.
     /// </remarks>
     [Parameter]
     public IEnumerable<TItem>? Data { get; set; }
@@ -110,6 +112,9 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
     private GridLiteEventFlags? sentEvents;
     private bool disposed;
 
+    // WebAssembly with the [JSImport] binding loaded: Data goes as columns when TItem allows it (ColumnarSchema).
+    private bool columnarData;
+
     // True once the grid has rendered on the client; false if the first render fails or disposal comes first.
     private readonly TaskCompletionSource<bool> clientRender = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -121,8 +126,15 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         try
         {
-            blazorIgbGridLite = await JSLoader.LoadAsync(JSRuntime);
+            var module = await JSLoader.LoadAsync(JSRuntime);
 
+            if (OperatingSystem.IsBrowser() && module is IJSInProcessObjectReference
+                && ColumnarSchema<TItem>.Instance is not null)
+            {
+                columnarData = await ColumnarInterop.EnsureLoadedAsync(module);
+            }
+
+            blazorIgbGridLite = module;
             if (disposed)
             {
                 // Disposal ran while the script was loading, before there was anything to release.
@@ -144,13 +156,15 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
     public override async Task SetParametersAsync(ParameterView parameters)
     {
         GridLiteUpdateConfig? updateConfig = null;
+        var dataChanged = false;
+        IEnumerable<TItem>? newData = null;
 
         if (jsHandler is not null)
         {
-            if (parameters.TryGetValue<IEnumerable<TItem>?>(nameof(Data), out var newData)
-                && !ReferenceEquals(Data, newData))
+            // Encoded below, once the parameters are set, like the rest of the update.
+            if (parameters.TryGetValue(nameof(Data), out newData) && !ReferenceEquals(Data, newData))
             {
-                (updateConfig ??= new()).Data = CreateDataPayload(newData);
+                dataChanged = true;
             }
 
             if (parameters.TryGetValue<bool>(nameof(AutoGenerate), out var newAutoGenerate)
@@ -195,10 +209,33 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
             (updateConfig ??= new()).Events = events;
         }
 
-        if (updateConfig != null)
+        IEnumerable<TItem> items = [];
+        var batch = dataChanged ? EncodeColumnarData(newData, out items) : null;
+        try
         {
-            var json = JsonSerializer.Serialize(updateConfig, GridLiteJsonContext.Default.GridLiteUpdateConfig);
-            await InvokeVoidJsAsync("blazor_igc_grid_lite.updateGrid", gridId, json);
+            if (dataChanged && batch is null)
+            {
+                (updateConfig ??= new()).Data = CreateDataPayload(items);
+            }
+
+            var json = updateConfig is null
+                ? null
+                : JsonSerializer.Serialize(updateConfig, GridLiteJsonContext.Default.GridLiteUpdateConfig);
+
+            // Synchronous: the rows land before the rest of the update, as they did inside it.
+            if (batch is not null)
+            {
+                SendColumnarData(batch, render: false);
+            }
+
+            if (json is not null)
+            {
+                await InvokeVoidJsAsync("blazor_igc_grid_lite.updateGrid", gridId, json);
+            }
+        }
+        finally
+        {
+            batch?.Dispose();
         }
     }
 
@@ -217,10 +254,11 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         // TODO: expose the web component's dataPipelineConfiguration (remote sort/filter hooks). Its hooks are
         // client-side callbacks, so they need a JS-to-.NET round trip and/or a value serialized here.
+        var batch = EncodeColumnarData(Data, out var items);
         var config = new GridLiteRenderConfig
         {
             Id = gridId,
-            Data = CreateDataPayload(Data),
+            Data = batch is null ? CreateDataPayload(items) : null,
             AutoGenerate = AutoGenerate,
             AdoptRootStyles = AdoptRootStyles,
             SortingOptions = SortingOptions,
@@ -229,7 +267,21 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
             Events = sentEvents,
         };
 
-        var json = JsonSerializer.Serialize(config, GridLiteJsonContext.Default.GridLiteRenderConfig);
+        string json;
+        try
+        {
+            json = JsonSerializer.Serialize(config, GridLiteJsonContext.Default.GridLiteRenderConfig);
+
+            // Held for renderGrid, which assigns them first, as it did config.data.
+            if (batch is not null)
+            {
+                SendColumnarData(batch, render: true);
+            }
+        }
+        finally
+        {
+            batch?.Dispose();
+        }
 
         await InvokeVoidJsAsync("blazor_igc_grid_lite.renderGrid", jsHandler.ObjectReference, grid, json);
 
@@ -246,6 +298,29 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
         HasFiltering = Filtering.HasDelegate,
         HasFiltered = Filtered.HasDelegate,
     };
+
+    /// <summary>
+    /// Encodes the data as columns, or returns null to send it as JSON. <paramref name="items"/> is then the data to
+    /// serialize, already enumerated.
+    /// </summary>
+    private ColumnarBatch? EncodeColumnarData(IEnumerable<TItem>? data, out IEnumerable<TItem> items)
+    {
+        items = data ?? Array.Empty<TItem>();
+        if (!columnarData || disposed)
+        {
+            return null;
+        }
+
+        return ColumnarSchema<TItem>.TryEncode(items, out var batch, out items) ? batch : null;
+    }
+
+    private void SendColumnarData(ColumnarBatch batch, bool render)
+    {
+        if (OperatingSystem.IsBrowser())
+        {
+            ColumnarInterop.Send(gridId, render, batch);
+        }
+    }
 
     private static GridLiteDataPayload CreateDataPayload(IEnumerable<TItem>? data)
     {
