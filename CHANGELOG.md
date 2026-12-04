@@ -12,7 +12,6 @@ This release updates to `igniteui-grid-lite` version `0.12.0` ([see changelog](h
 ### Changed
 
 - `igniteui-webcomponents` dependency is updated to 7.5.0. The grid's surface color now comes from `--ig-surface-base` instead of `--ig-surface-500`. A `:root` override of `--ig-surface-500` still works through the bundled themes; an override scoped to the grid or a container should move to `--ig-surface-base`.
-- browser support is now the last two major versions of Chrome, Edge, Firefox, Opera and Safari; fallbacks and vendor prefixes for older browsers have been removed.
 
 ## 1.0.0 - 2026-10-12
 
