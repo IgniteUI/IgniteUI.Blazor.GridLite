@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+This release updates to `igniteui-grid-lite` version `0.12.0` ([see changelog](https://github.com/IgniteUI/igniteui-grid-lite/blob/master/CHANGELOG.md)).
+
+### Changed
+
+- `igniteui-webcomponents` dependency is updated to 7.5.0. The grid's surface color now comes from `--ig-surface-base` instead of `--ig-surface-500`. A `:root` override of `--ig-surface-500` still works through the bundled themes; an override scoped to the grid or a container should move to `--ig-surface-base`.
+
 ## 1.0.0 - 2026-10-12
 
 📢 The first stable release: from here on, a breaking change to the public API comes with a major version.
