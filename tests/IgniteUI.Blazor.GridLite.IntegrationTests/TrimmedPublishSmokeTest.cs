@@ -12,8 +12,10 @@ namespace IgniteUI.Blazor.GridLite.IntegrationTests;
 /// <c>tests/IgniteUI.Blazor.GridLite.PublishSmoke/README.md</c>.
 /// </summary>
 // One fixture per library TFM: each target is trimmed separately, so each publish output is checked.
+// TrimmedPublishNet11 lets the Wasm AOT smoke (net11.0 only) skip the net10.0 fixture, which would
+// otherwise publish a non-AOT net10.0 build on demand.
 [TestFixture("net10.0")]
-[TestFixture("net11.0")]
+[TestFixture("net11.0", Category = "TrimmedPublishNet11")]
 [Parallelizable(ParallelScope.Self)]
 [Category("TrimmedPublish")]
 public class TrimmedPublishSmokeTest(string tfm) : BrowserTest

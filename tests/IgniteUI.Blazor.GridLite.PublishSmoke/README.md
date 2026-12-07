@@ -58,10 +58,10 @@ The manual **`Wasm AOT Smoke`** workflow (`workflow_dispatch`) publishes this ap
 # Restore ignores -f, and restoring net10.0 with AOT on needs wasm-tools-net10; -p:TargetFrameworks limits restore to net11.0.
 rm -rf tests/IgniteUI.Blazor.GridLite.PublishSmoke/bin/Release/net11.0/publish &&
 dotnet publish tests/IgniteUI.Blazor.GridLite.PublishSmoke -c Release -f net11.0 -p:TargetFrameworks=net11.0 -p:RunAOTCompilation=true &&
-dotnet test tests/IgniteUI.Blazor.GridLite.IntegrationTests --filter Category=TrimmedPublish --settings .runsettings
+dotnet test tests/IgniteUI.Blazor.GridLite.IntegrationTests --filter Category=TrimmedPublishNet11 --settings .runsettings
 ```
 
-Later `TrimmedPublish` runs keep testing that AOT output until the app is published again without `RunAOTCompilation`.
+`Category=TrimmedPublishNet11` runs only the net11.0 fixture, so the net10.0 fixture doesn't publish a non-AOT net10.0 build on demand. Later `TrimmedPublish` runs keep testing that AOT output until the app is published again without `RunAOTCompilation`.
 
 Wasm AOT is Mono AOT with the interpreter retained: it validates the product path, but emits no Native AOT diagnostics. Those come from the library build's AOT analyzer.
 
