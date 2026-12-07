@@ -128,6 +128,10 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             var module = await JSLoader.LoadAsync(JSRuntime);
 
+            // The circuit disconnected mid-import (see JSLoader); stop before Rendered reports a render that never happened.
+            if (module is null)
+                return;
+
             if (OperatingSystem.IsBrowser() && module is IJSInProcessObjectReference
                 && ColumnarSchema<TItem>.Instance is not null)
             {

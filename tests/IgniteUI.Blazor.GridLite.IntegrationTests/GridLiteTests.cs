@@ -18,7 +18,7 @@ public class GridLiteTests : BlazorPageTest<Program>
         await Expect(grid.GetByText("Chai", new() { Exact = true })).ToBeVisibleAsync();
     }
 
-    // TODO: grid-lite 0.11.0's client mapping a condition object to its name, remove after it's updated.
+    // TODO: grid-lite 0.12.0's client mapping a condition object to its name, remove after it's updated.
     [Test]
     public async Task FilteringEvent_WithConditionObject_ReachesDotNetAsItsName()
     {

@@ -7,9 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+📢 A major release: the package targets .NET 10 and .NET 11. Apps on .NET 8 or .NET 9 can stay on 1.x.
+
+This release updates to `igniteui-grid-lite` version `0.12.0` ([see changelog](https://github.com/IgniteUI/igniteui-grid-lite/blob/master/CHANGELOG.md)).
+
+### Added
+
+- The package targets .NET 11 (`net11.0`).
+
 ### Changed
 
 - On Blazor WebAssembly, `Data` goes to the grid as typed columns through one synchronous call instead of JSON, when the item type has only string, number, boolean, date or enum properties, or nested objects of them. 50,000 rows load about 7× faster. Other item types and hosts still use JSON.
+- `igniteui-webcomponents` dependency is updated to 7.5.0. The grid's surface color now comes from `--ig-surface-base` instead of `--ig-surface-500`. A `:root` override of `--ig-surface-500` still works through the bundled themes; an override scoped to the grid or a container should move to `--ig-surface-base`.
+
+### Removed
+
+- **BREAKING**: The `net8.0` and `net9.0` targets. .NET 8 and .NET 9 reached end of support on 2026-11-10. Apps on those versions can stay on 1.x.
 
 ## 1.0.0 - 2026-10-12
 
