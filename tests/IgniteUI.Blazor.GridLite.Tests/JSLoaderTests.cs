@@ -34,13 +34,19 @@ public class JSLoaderTests : GridLiteTestBase
     }
 
     [Fact]
-    public async Task Grid_WhenImportDisconnects_DoesNotWaitForClientRender()
+    public async Task Grid_WhenImportDisconnects_DoesNotRaiseRendered()
     {
         Services.AddSingleton<IJSRuntime>(new FailingRuntime(new JSDisconnectedException("disconnected")));
+        var rendered = false;
 
-        var cut = Render<IgbGridLite<TestItem>>(ps => ps.Add(x => x.Data, Items));
+        var cut = Render<IgbGridLite<TestItem>>(ps => ps
+            .Add(x => x.Data, Items)
+            .Add(x => x.Rendered, () => rendered = true));
 
+        // SortAsync waits for the first render to finish, so Rendered would have fired by now.
         await cut.InvokeAsync(() => cut.Instance.SortAsync(new IgbGridLiteSortingExpression { Key = "Name" }))
             .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(rendered);
     }
 }
