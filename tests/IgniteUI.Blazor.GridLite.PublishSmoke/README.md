@@ -41,23 +41,25 @@ Three gates, in order of what they can see:
 | Click `Price greater than 10`       | two rows remain                                  | the numeric search term no longer serializes through the library's reflection-based path                                    |
 | Browser console                     | no errors (a stray `favicon` 404 is fine)        | anything else: investigate                                                                                                  |
 
-The checklist is automated as `TrimmedPublishSmokeTest` in `IgniteUI.Blazor.GridLite.IntegrationTests` (`Category=TrimmedPublish`, runs in CI after the publish step). The automation also covers the `filtered` event payload, which the page only receives from grid-lite's filter row. It serves the net11.0 publish output, publishing it on demand if missing, so locally it's just:
+The checklist is automated as `TrimmedPublishSmokeTest` in `IgniteUI.Blazor.GridLite.IntegrationTests` (`Category=TrimmedPublish`, runs in CI after the publish step). The automation also covers the `filtered` event payload, which the page only receives from grid-lite's filter row. It runs once per TFM (net10.0 and net11.0) against that TFM's publish output, so publish both first, as CI does:
 
 ```bash
+dotnet publish tests/IgniteUI.Blazor.GridLite.PublishSmoke -c Release -f net10.0
+dotnet publish tests/IgniteUI.Blazor.GridLite.PublishSmoke -c Release -f net11.0
 dotnet test tests/IgniteUI.Blazor.GridLite.IntegrationTests --filter Category=TrimmedPublish --settings .runsettings
 ```
 
-The manual browser pass above remains useful for net10.0 and for linker experiments.
+The manual browser pass above remains useful for linker experiments.
 
 ## Wasm AOT
 
-The manual **`Wasm AOT Smoke`** workflow (`workflow_dispatch`) publishes this app with `-p:RunAOTCompilation=true` (net11.0, a slow multi-minute compile) and runs the same browser checks against that output. Locally, with the `wasm-tools` workload installed (`dotnet workload install wasm-tools`):
+The manual **`Wasm AOT Smoke`** workflow (`workflow_dispatch`) publishes this app with `-p:RunAOTCompilation=true` (both TFMs, a slow multi-minute compile each) and runs the same browser checks against those outputs. Locally, with the `wasm-tools` and `wasm-tools-net10` workloads installed (`dotnet workload install wasm-tools wasm-tools-net10`):
 
 ```bash
-# The browser checks serve whatever publish output exists, so clear the previous one and stop if the AOT publish fails.
-# Restore ignores -f, and restoring net10.0 with AOT on needs wasm-tools-net10; -p:TargetFrameworks limits restore to net11.0.
-rm -rf tests/IgniteUI.Blazor.GridLite.PublishSmoke/bin/Release/net11.0/publish &&
-dotnet publish tests/IgniteUI.Blazor.GridLite.PublishSmoke -c Release -f net11.0 -p:TargetFrameworks=net11.0 -p:RunAOTCompilation=true &&
+# The browser checks serve whatever publish output exists, so clear the previous ones and stop if an AOT publish fails.
+rm -rf tests/IgniteUI.Blazor.GridLite.PublishSmoke/bin/Release/net10.0/publish tests/IgniteUI.Blazor.GridLite.PublishSmoke/bin/Release/net11.0/publish &&
+dotnet publish tests/IgniteUI.Blazor.GridLite.PublishSmoke -c Release -f net10.0 -p:RunAOTCompilation=true &&
+dotnet publish tests/IgniteUI.Blazor.GridLite.PublishSmoke -c Release -f net11.0 -p:RunAOTCompilation=true &&
 dotnet test tests/IgniteUI.Blazor.GridLite.IntegrationTests --filter Category=TrimmedPublish --settings .runsettings
 ```
 

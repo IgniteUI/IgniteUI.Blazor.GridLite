@@ -305,11 +305,13 @@ For debugging, `npm run build:dev` builds the bundle unminified and with a sourc
 
 ### Tests
 
-Unit tests (xUnit + bUnit, run against net10.0 and net11.0) and browser integration tests (NUnit + Playwright against the `tests/IgniteUI.Blazor.GridLite.TestBed` app):
+Unit tests (xUnit + bUnit, run against net10.0 and net11.0) and browser integration tests (NUnit + Playwright against the `tests/IgniteUI.Blazor.GridLite.TestBed` app, plus the `TrimmedPublish` checks against the trimmed smoke app, which must be published per TFM first):
 
 ```bash
 dotnet build -c Release
 dotnet test tests/IgniteUI.Blazor.GridLite.Tests --settings .runsettings --no-build -c Release
+dotnet publish tests/IgniteUI.Blazor.GridLite.PublishSmoke -c Release -f net10.0
+dotnet publish tests/IgniteUI.Blazor.GridLite.PublishSmoke -c Release -f net11.0
 pwsh tests/IgniteUI.Blazor.GridLite.IntegrationTests/bin/Release/net11.0/playwright.ps1 install
 dotnet test tests/IgniteUI.Blazor.GridLite.IntegrationTests --settings .runsettings --no-build -c Release
 ```
