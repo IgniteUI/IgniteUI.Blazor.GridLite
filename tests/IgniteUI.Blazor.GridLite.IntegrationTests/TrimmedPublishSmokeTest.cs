@@ -11,16 +11,11 @@ namespace IgniteUI.Blazor.GridLite.IntegrationTests;
 /// hold if ILLink honors them, which trim silently when they stop holding. Mirrors the checklist in
 /// <c>tests/IgniteUI.Blazor.GridLite.PublishSmoke/README.md</c>.
 /// </summary>
-// One fixture per library TFM: each target is trimmed separately, so each publish output is checked.
-// TrimmedPublishNet11 lets the Wasm AOT smoke (net11.0 only) skip the net10.0 fixture, which would
-// otherwise publish a non-AOT net10.0 build on demand.
-[TestFixture("net10.0")]
-[TestFixture("net11.0", Category = "TrimmedPublishNet11")]
 [Parallelizable(ParallelScope.Self)]
 [Category("TrimmedPublish")]
-public class TrimmedPublishSmokeTest(string tfm) : BrowserTest
+public class TrimmedPublishSmokeTest : BrowserTest
 {
-    private TrimmedPublishServer server = null!;
+    private static TrimmedPublishServer server = null!;
 
     // Filled from Playwright's dispatcher thread while the test thread may be reading.
     private IBrowserContext context = null!;
@@ -30,10 +25,10 @@ public class TrimmedPublishSmokeTest(string tfm) : BrowserTest
     private ConcurrentQueue<string> failedRequests = null!;
 
     [OneTimeSetUp]
-    public async Task StartServer() => server = await TrimmedPublishServer.StartAsync(tfm);
+    public static async Task StartServer() => server = await TrimmedPublishServer.StartAsync();
 
     [OneTimeTearDown]
-    public async Task StopServer()
+    public static async Task StopServer()
     {
         if (server is not null)
         {

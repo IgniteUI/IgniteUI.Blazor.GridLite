@@ -41,13 +41,13 @@ Three gates, in order of what they can see:
 | Click `Price greater than 10`       | two rows remain                                  | the numeric search term no longer serializes through the library's reflection-based path                                    |
 | Browser console                     | no errors (a stray `favicon` 404 is fine)        | anything else: investigate                                                                                                  |
 
-The checklist is automated as `TrimmedPublishSmokeTest` in `IgniteUI.Blazor.GridLite.IntegrationTests` (`Category=TrimmedPublish`, runs in CI after the publish step). The automation also covers the `filtered` event payload, which the page only receives from grid-lite's filter row. It runs once per TFM (net10.0 and net11.0) against that TFM's publish output, publishing it on demand if missing, so locally it's just:
+The checklist is automated as `TrimmedPublishSmokeTest` in `IgniteUI.Blazor.GridLite.IntegrationTests` (`Category=TrimmedPublish`, runs in CI after the publish step). The automation also covers the `filtered` event payload, which the page only receives from grid-lite's filter row. It serves the net11.0 publish output, publishing it on demand if missing, so locally it's just:
 
 ```bash
 dotnet test tests/IgniteUI.Blazor.GridLite.IntegrationTests --filter Category=TrimmedPublish --settings .runsettings
 ```
 
-The manual browser pass above remains useful for linker experiments.
+The manual browser pass above remains useful for net10.0 and for linker experiments.
 
 ## Wasm AOT
 
@@ -58,10 +58,10 @@ The manual **`Wasm AOT Smoke`** workflow (`workflow_dispatch`) publishes this ap
 # Restore ignores -f, and restoring net10.0 with AOT on needs wasm-tools-net10; -p:TargetFrameworks limits restore to net11.0.
 rm -rf tests/IgniteUI.Blazor.GridLite.PublishSmoke/bin/Release/net11.0/publish &&
 dotnet publish tests/IgniteUI.Blazor.GridLite.PublishSmoke -c Release -f net11.0 -p:TargetFrameworks=net11.0 -p:RunAOTCompilation=true &&
-dotnet test tests/IgniteUI.Blazor.GridLite.IntegrationTests --filter Category=TrimmedPublishNet11 --settings .runsettings
+dotnet test tests/IgniteUI.Blazor.GridLite.IntegrationTests --filter Category=TrimmedPublish --settings .runsettings
 ```
 
-`Category=TrimmedPublishNet11` runs only the net11.0 fixture, so the net10.0 fixture doesn't publish a non-AOT net10.0 build on demand. Later `TrimmedPublish` runs keep testing that AOT output until the app is published again without `RunAOTCompilation`.
+Later `TrimmedPublish` runs keep testing that AOT output until the app is published again without `RunAOTCompilation`.
 
 Wasm AOT is Mono AOT with the interpreter retained: it validates the product path, but emits no Native AOT diagnostics. Those come from the library build's AOT analyzer.
 

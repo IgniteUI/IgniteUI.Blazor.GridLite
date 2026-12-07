@@ -51,10 +51,9 @@ jobs:
         shell: pwsh
         run: ./tests/IgniteUI.Blazor.GridLite.IntegrationTests/bin/Release/net11.0/playwright.ps1 install
 
-      # The net11.0 TrimmedPublish fixture serves whatever publish output exists — here, the AOT-compiled one.
-      # TrimmedPublishNet11 leaves out the net10.0 fixture, which would publish a non-AOT net10.0 build on demand.
+      # The TrimmedPublish fixture serves whatever publish output exists — here, the AOT-compiled one.
       - name: Run browser checks against the AOT publish
         run: >
           dotnet test ./tests/IgniteUI.Blazor.GridLite.IntegrationTests/IgniteUI.Blazor.GridLite.IntegrationTests.csproj
           --settings ./.runsettings --no-build --configuration Release
-          --filter Category=TrimmedPublishNet11
+          --filter Category=TrimmedPublish
