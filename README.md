@@ -43,8 +43,6 @@ Install the NuGet package:
 dotnet add package IgniteUI.Blazor.GridLite
 ```
 
-Apps on .NET 8 or .NET 9 should use the 1.x package.
-
 ## Setup
 
 1 - Add the **IgniteUI.Blazor.Controls** namespace in the **\_Imports.razor** file:
