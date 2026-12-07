@@ -11,11 +11,14 @@ namespace IgniteUI.Blazor.GridLite.IntegrationTests;
 /// hold if ILLink honors them, which trim silently when they stop holding. Mirrors the checklist in
 /// <c>tests/IgniteUI.Blazor.GridLite.PublishSmoke/README.md</c>.
 /// </summary>
+// One fixture per library TFM: each target is trimmed separately, so each publish output is checked.
+[TestFixture("net10.0")]
+[TestFixture("net11.0")]
 [Parallelizable(ParallelScope.Self)]
 [Category("TrimmedPublish")]
-public class TrimmedPublishSmokeTest : BrowserTest
+public class TrimmedPublishSmokeTest(string tfm) : BrowserTest
 {
-    private static TrimmedPublishServer server = null!;
+    private TrimmedPublishServer server = null!;
 
     // Filled from Playwright's dispatcher thread while the test thread may be reading.
     private IBrowserContext context = null!;
@@ -25,10 +28,10 @@ public class TrimmedPublishSmokeTest : BrowserTest
     private ConcurrentQueue<string> failedRequests = null!;
 
     [OneTimeSetUp]
-    public static async Task StartServer() => server = await TrimmedPublishServer.StartAsync();
+    public async Task StartServer() => server = await TrimmedPublishServer.StartAsync(tfm);
 
     [OneTimeTearDown]
-    public static async Task StopServer()
+    public async Task StopServer()
     {
         if (server is not null)
         {

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.FileProviders;
@@ -8,13 +7,11 @@ namespace IgniteUI.Blazor.GridLite.IntegrationTests.Infrastructure;
 
 /// <summary>
 /// Serves the PublishSmoke app's trimmed publish output as static files on a dynamic port
-/// for the TrimmedPublish browser checks, publishing it first when the output is missing
-/// (CI publishes ahead of the test run, so it hits the fast path).
+/// for the TrimmedPublish browser checks. The output must already exist: CI publishes it ahead of the
+/// test run, and the PublishSmoke README gives the commands for a local run.
 /// </summary>
 internal sealed class TrimmedPublishServer : IAsyncDisposable
 {
-    private const string Tfm = "net11.0";
-
     private readonly WebApplication app;
 
     public string BaseUrl { get; }
@@ -25,9 +22,9 @@ internal sealed class TrimmedPublishServer : IAsyncDisposable
         BaseUrl = baseUrl;
     }
 
-    public static async Task<TrimmedPublishServer> StartAsync()
+    public static async Task<TrimmedPublishServer> StartAsync(string tfm)
     {
-        var files = new PhysicalFileProvider(EnsurePublished());
+        var files = new PhysicalFileProvider(FindPublishOutput(tfm));
 
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -52,29 +49,15 @@ internal sealed class TrimmedPublishServer : IAsyncDisposable
         await app.DisposeAsync().ConfigureAwait(false);
     }
 
-    private static string EnsurePublished()
+    private static string FindPublishOutput(string tfm)
     {
-        var repoRoot = FindRepoRoot();
-        var wwwroot = Path.Combine(repoRoot, "tests", "IgniteUI.Blazor.GridLite.PublishSmoke",
-            "bin", "Release", Tfm, "publish", "wwwroot");
-
+        var wwwroot = Path.Combine(FindRepoRoot(), "tests", "IgniteUI.Blazor.GridLite.PublishSmoke",
+            "bin", "Release", tfm, "publish", "wwwroot");
         if (!File.Exists(Path.Combine(wwwroot, "index.html")))
         {
-            var publish = new ProcessStartInfo("dotnet",
-                $"publish tests/IgniteUI.Blazor.GridLite.PublishSmoke -c Release -f {Tfm} --nologo")
-            {
-                WorkingDirectory = repoRoot,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            using var process = Process.Start(publish)!;
-            var stderr = process.StandardError.ReadToEndAsync();
-            var output = process.StandardOutput.ReadToEnd() + stderr.GetAwaiter().GetResult();
-            process.WaitForExit();
-            if (process.ExitCode != 0 || !File.Exists(Path.Combine(wwwroot, "index.html")))
-            {
-                throw new InvalidOperationException($"Publishing the smoke app failed ({process.ExitCode}):\n{output}");
-            }
+            throw new InvalidOperationException(
+                $"No {tfm} publish output at {wwwroot}. Publish it first: " +
+                $"dotnet publish tests/IgniteUI.Blazor.GridLite.PublishSmoke -c Release -f {tfm}");
         }
 
         return wwwroot;
