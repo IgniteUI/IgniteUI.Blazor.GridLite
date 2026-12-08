@@ -17,7 +17,7 @@ This release updates to `igniteui-grid-lite` version `0.12.0` ([see changelog](h
 
 ### Changed
 
-- On Blazor WebAssembly, `Data` goes to the grid as typed columns through one synchronous call instead of JSON, when the item type has only string, number, boolean, date or enum properties, or nested objects of them. 50,000 rows load about 7× faster. Other item types and hosts still use JSON.
+- On Blazor WebAssembly, `Data` goes to the grid as typed columns through one synchronous call instead of JSON, nested objects and collections included, and arrives as the same rows. 50,000 rows load about 7× faster. Blazor Server, and item types with a converter, number handling or polymorphism of their own, still use JSON.
 - `igniteui-webcomponents` dependency is updated to 7.5.0. The grid's surface color now comes from `--ig-surface-base` instead of `--ig-surface-500`. A `:root` override of `--ig-surface-500` still works through the bundled themes; an override scoped to the grid or a container should move to `--ig-surface-base`.
 
 ### Removed

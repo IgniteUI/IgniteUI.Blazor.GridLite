@@ -108,19 +108,20 @@ public class TrimmedPublishSmokeTest(string tfm) : BrowserTest
 
     /// <summary>
     /// Item types of supported properties go as columns, not JSON, and arrive as the rows JSON would give: a null key
-    /// left out, dates as System.Text.Json's text, enums as numbers, nested objects rebuilt.
+    /// left out, dates as System.Text.Json's text, enums as numbers, nested objects, collections and JSON text rebuilt.
     /// </summary>
     [Test]
     public async Task SupportedTypes_ArriveAsColumns_WithJsonRows()
     {
         var flat = await page.EvaluateAsync<string>("() => JSON.stringify(document.querySelector('.flat-grid').data)");
         var nested = await grid.EvaluateAsync<string>("grid => JSON.stringify(grid.data[1])");
-        var viaJson = await page.EvaluateAsync<bool>("() => window.jsonRows.some(row => 'Level' in row || 'Detail' in row)");
+        var viaJson = await page.EvaluateAsync<bool>("() => window.jsonRows.some(row => 'Added' in row || 'Detail' in row)");
 
         Assert.Multiple(() =>
         {
             Assert.That(flat, Is.EqualTo(
-                "[{\"Name\":\"Delta\",\"Price\":5,\"Stock\":3,\"Active\":true,\"Added\":\"2026-01-15T00:00:00\",\"Level\":5},"
+                "[{\"Name\":\"Delta\",\"Price\":5,\"Stock\":3,\"Active\":true,\"Added\":\"2026-01-15T00:00:00\",\"Level\":5,\"Tags\":[\"new\",\"sale\"],"
+                + "\"Skills\":[{\"Name\":\"C#\",\"Level\":3},null],\"Counts\":{\"a\":1,\"b\":2}},"
                 + "{\"Name\":\"Ünïcode 😀\",\"Price\":12.5,\"Active\":false,\"Added\":\"2026-01-15T10:30:00.5\",\"Level\":0}]"));
             Assert.That(nested, Is.EqualTo("{\"Name\":\"Beta\",\"Price\":12.5,\"Detail\":{\"Code\":\"B-2\"}}"));
             Assert.That(viaJson, Is.False, "Rows went through JSON instead of the columnar call.");
@@ -136,7 +137,7 @@ public class TrimmedPublishSmokeTest(string tfm) : BrowserTest
 
         Assert.Multiple(() =>
         {
-            Assert.That(rows, Is.EqualTo("[{\"Name\":\"Keyed\",\"Key\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}]"));
+            Assert.That(rows, Is.EqualTo("[{\"Name\":\"Keyed\",\"Key\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"Level\":\"High\"}]"));
             Assert.That(viaJson, Is.True, "The rows did not go through JSON.");
         });
     }

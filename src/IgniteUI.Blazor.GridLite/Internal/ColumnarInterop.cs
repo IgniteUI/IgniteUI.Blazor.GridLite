@@ -41,7 +41,8 @@ internal static partial class ColumnarInterop
     /// otherwise they replace the grid's data, or are dropped if the grid is gone.
     /// </summary>
     public static void Send(string gridId, bool render, ColumnarBatch batch)
-        => SetColumnarData(gridId, render, batch.Count, batch.Names, batch.Kinds, batch.Parents, batch.Numbers, batch.CharBytes, batch.Lengths);
+        => SetColumnarData(gridId, render, batch.Count, batch.Names, batch.Kinds, batch.Parents, batch.Sizes, batch.Numbers,
+            batch.CharBytes, batch.Lengths);
 
     [JSImport("setColumnarData", ModuleName)]
     private static partial void SetColumnarData(
@@ -51,6 +52,7 @@ internal static partial class ColumnarInterop
         [JSMarshalAs<JSType.Array<JSType.String>>] string[] names,
         [JSMarshalAs<JSType.MemoryView>] Span<int> kinds,
         [JSMarshalAs<JSType.MemoryView>] Span<int> parents,
+        [JSMarshalAs<JSType.MemoryView>] Span<int> sizes,
         [JSMarshalAs<JSType.MemoryView>] Span<double> numbers,
         [JSMarshalAs<JSType.MemoryView>] Span<byte> chars,
         [JSMarshalAs<JSType.MemoryView>] Span<int> lengths);

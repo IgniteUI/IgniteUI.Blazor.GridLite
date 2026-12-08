@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace IgniteUI.Blazor.GridLite.PublishSmoke;
 
 // Top-level and without trim attributes on purpose: types nested in a component class are kept with it,
@@ -16,7 +18,8 @@ public class SmokeDetail
     public string Code { get; set; } = "";
 }
 
-// Only columnar-supported properties: on WebAssembly this type's Data goes as columns, not JSON.
+// On WebAssembly this type's Data goes as columns, not JSON: typed columns, a list of objects (a child table) and a
+// dictionary (its JSON text).
 public class SmokeRow
 {
     public string Name { get; set; } = "";
@@ -30,14 +33,30 @@ public class SmokeRow
     public DateTime Added { get; set; }
 
     public SmokeLevel Level { get; set; }
+
+    public List<string>? Tags { get; set; }
+
+    public List<SmokeSkill?>? Skills { get; set; }
+
+    public Dictionary<string, int>? Counts { get; set; }
 }
 
-// A Guid has no column kind, so this type's Data goes as JSON.
+public class SmokeSkill
+{
+    public string Name { get; set; } = "";
+
+    public int Level { get; set; }
+}
+
+// A converter on a property changes how the item is written, so this type's Data goes as JSON.
 public class SmokeKeyed
 {
     public string Name { get; set; } = "";
 
     public Guid Key { get; set; }
+
+    [JsonConverter(typeof(JsonStringEnumConverter<SmokeLevel>))]
+    public SmokeLevel Level { get; set; }
 }
 
 public enum SmokeLevel

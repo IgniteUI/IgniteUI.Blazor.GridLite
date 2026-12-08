@@ -204,13 +204,14 @@ export const blazor_igc_grid_lite = {
   },
 };
 
-// Column kinds, as in Internal/ColumnarBatch.cs (ColumnarKind).
-const NUMBER = 0;
+// Column kinds, as in Internal/ColumnarBatch.cs (ColumnarKind); numbers (0) are the default.
 const BOOLEAN = 1;
 const STRING = 2;
 const OBJECT = 3;
-const KIND_MASK = 3;
-const MISSING_AS_NULL = 4;
+const JSON_TEXT = 4;
+const LIST = 5;
+const KIND_MASK = 7;
+const MISSING_AS_NULL = 8;
 
 let utf16Decoder;
 
@@ -219,7 +220,7 @@ let utf16Decoder;
  * `data` in the config. Builds the same rows JSON.parse would. With `render`, they wait for renderGrid; otherwise they
  * replace the grid's data.
  */
-export function setColumnarData(id, render, count, names, kinds, parents, numbers, chars, lengths) {
+export function setColumnarData(id, render, count, names, kinds, parents, sizes, numbers, chars, lengths) {
   const grid = blazor_igc_grid_lite.grids.get(id);
   if (!render && !grid) {
     return;
@@ -231,6 +232,7 @@ export function setColumnarData(id, render, count, names, kinds, parents, number
     names,
     kinds.slice(),
     parents.slice(),
+    sizes.slice(),
     numbers.slice(),
     chars.slice(),
     lengths.slice(),
@@ -243,82 +245,122 @@ export function setColumnarData(id, render, count, names, kinds, parents, number
   }
 }
 
-function decodeColumnarRows(count, names, kinds, parents, numbers, chars, lengths) {
+function decodeColumnarRows(count, names, kinds, parents, sizes, numbers, chars, lengths) {
   // All strings in one decode; ignoreBOM keeps a leading U+FEFF as text.
   if (!utf16Decoder) {
     utf16Decoder = new TextDecoder('utf-16le', { ignoreBOM: true });
   }
   const text = chars.length > 0 ? utf16Decoder.decode(chars) : '';
 
-  // Each column owns `count` slots of `numbers` or `lengths`; string columns' text is back to back in `text`.
-  const columns = [];
-  let numberBlock = 0;
-  let stringBlock = 0;
-  let textAt = 0;
-  for (let c = 0; c < names.length; c++) {
+  // Each column owns sizes[c] slots: of `numbers` for numbers, booleans and objects, of `lengths` for strings, JSON
+  // text and collections. String and JSON text is back to back in `text`, column after column.
+  const columnCount = names.length;
+  const slotAt = new Array(columnCount);
+  const textAt = new Array(columnCount);
+  const children = Array.from({ length: columnCount }, () => []);
+  const itemColumns = [];
+  let numberSlot = 0;
+  let lengthSlot = 0;
+  let textPosition = 0;
+  for (let c = 0; c < columnCount; c++) {
     const kind = kinds[c] & KIND_MASK;
-    const column = {
-      name: names[c],
-      kind,
-      parent: parents[c],
-      missingAsNull: (kinds[c] & MISSING_AS_NULL) !== 0,
-      base: 0,
-      at: 0,
-    };
-    if (kind === STRING) {
-      column.base = count * stringBlock++;
-      column.at = textAt;
-      for (let i = 0; i < count; i++) {
-        const length = lengths[column.base + i];
-        if (length > 0) {
-          textAt += length;
+    if (kind === STRING || kind === JSON_TEXT || kind === LIST) {
+      slotAt[c] = lengthSlot;
+      if (kind !== LIST) {
+        textAt[c] = textPosition;
+        for (let i = 0; i < sizes[c]; i++) {
+          const length = lengths[lengthSlot + i];
+          if (length > 0) {
+            textPosition += length;
+          }
         }
       }
+      lengthSlot += sizes[c];
     } else {
-      column.base = count * numberBlock++;
+      slotAt[c] = numberSlot;
+      numberSlot += sizes[c];
     }
-    columns.push(column);
+    (parents[c] < 0 ? itemColumns : children[parents[c]]).push(c);
   }
 
-  // Per row, the nested object each object column made (undefined where it is missing). A nested object's
-  // properties come after its column, so their target is always set first.
-  const objects = new Array(columns.length);
   const rows = new Array(count);
   for (let i = 0; i < count; i++) {
-    const row = {};
-    for (let c = 0; c < columns.length; c++) {
-      const column = columns[c];
-      const target = column.parent < 0 ? row : objects[column.parent];
-      if (column.kind === STRING) {
-        const length = lengths[column.base + i];
-        if (length >= 0) {
-          // Text is sent even under a missing object, so the position moves on regardless.
-          const at = column.at;
-          column.at += length;
-          if (target) {
-            target[column.name] = text.substring(at, at + length);
-          }
-        } else if (target && column.missingAsNull) {
-          target[column.name] = null;
-        }
-        continue;
-      }
+    rows[i] = {};
+  }
+  for (const c of itemColumns) {
+    valuesOf(c, rows);
+  }
+  return rows;
 
-      const value = numbers[column.base + i];
-      if (column.kind === OBJECT) {
-        objects[c] = target && value === value ? {} : undefined;
+  // A column's value per slot. A missing value is null when the column writes it, else undefined (no key). With
+  // `targets` (the objects of its table's rows; null or undefined where there is none), the values are set on them as
+  // they are read; otherwise they are returned.
+  function valuesOf(c, targets) {
+    const kind = kinds[c] & KIND_MASK;
+    const missing = (kinds[c] & MISSING_AS_NULL) !== 0 ? null : undefined;
+    const name = names[c];
+    const size = sizes[c];
+    const at = slotAt[c];
+    const values = targets ? undefined : new Array(size);
+    const put = (i, value) => {
+      if (values) {
+        values[i] = value;
+      } else if (targets[i] != null && value !== undefined) {
+        targets[i][name] = value;
       }
-      if (!target) {
-        continue;
+    };
+
+    switch (kind) {
+      case STRING:
+      case JSON_TEXT: {
+        let position = textAt[c];
+        for (let i = 0; i < size; i++) {
+          const length = lengths[at + i];
+          if (length < 0) {
+            put(i, missing);
+            continue;
+          }
+          const value = text.substring(position, position + length);
+          position += length;
+          put(i, kind === JSON_TEXT ? JSON.parse(value) : value);
+        }
+        break;
       }
-      if (value === value) {
-        target[column.name] = column.kind === OBJECT ? objects[c] : column.kind === BOOLEAN ? value === 1 : value;
-      } else if (column.missingAsNull) {
-        target[column.name] = null;
+      case LIST: {
+        // The one child column holds every row's elements back to back.
+        const elements = valuesOf(children[c][0]);
+        let element = 0;
+        for (let i = 0; i < size; i++) {
+          const length = lengths[at + i];
+          if (length < 0) {
+            put(i, missing);
+            continue;
+          }
+          put(i, elements.slice(element, element + length));
+          element += length;
+        }
+        break;
+      }
+      case OBJECT: {
+        const objects = new Array(size);
+        for (let i = 0; i < size; i++) {
+          objects[i] = numbers[at + i] === numbers[at + i] ? {} : missing;
+        }
+        for (const child of children[c]) {
+          valuesOf(child, objects);
+        }
+        for (let i = 0; i < size; i++) {
+          put(i, objects[i]);
+        }
+        break;
+      }
+      default: {
+        for (let i = 0; i < size; i++) {
+          const value = numbers[at + i];
+          put(i, value !== value ? missing : kind === BOOLEAN ? value === 1 : value);
+        }
       }
     }
-    rows[i] = row;
+    return values;
   }
-
-  return rows;
 }

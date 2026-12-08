@@ -15,17 +15,27 @@ internal static class ColumnarKind
     /// <summary>A length per row in <see cref="ColumnarBatch.Lengths"/> (-1 = missing), characters in <see cref="ColumnarBatch.Chars"/>.</summary>
     public const int String = 2;
 
-    /// <summary>A nested object: 1 per row in <see cref="ColumnarBatch.Numbers"/>; NaN = missing. Its properties name it in <see cref="ColumnarBatch.Parents"/>.</summary>
+    /// <summary>A nested object: 1 per row in <see cref="ColumnarBatch.Numbers"/>; NaN = missing. Its properties' columns follow it.</summary>
     public const int Object = 3;
 
-    /// <summary>Flag: write a missing value as <c>null</c> (<c>[JsonIgnore(Condition = Never)]</c>) instead of leaving the key out.</summary>
-    public const int MissingAsNull = 4;
+    /// <summary>A value's own JSON text, laid out like <see cref="String"/>; parsed on the client.</summary>
+    public const int Json = 4;
+
+    /// <summary>
+    /// A collection: an element count per row in <see cref="ColumnarBatch.Lengths"/> (-1 = missing). Its one child
+    /// column holds every row's elements back to back.
+    /// </summary>
+    public const int List = 5;
+
+    /// <summary>Flag: write a missing value as <c>null</c> (<c>[JsonIgnore(Condition = Never)]</c>, collection elements).</summary>
+    public const int MissingAsNull = 8;
 }
 
 /// <summary>
-/// One encoded <c>Data</c> set for a single [JSImport] call. Each column has <see cref="Count"/> values, column after
-/// column: in <see cref="Numbers"/> for numbers, booleans and nested objects, in <see cref="Lengths"/> plus <see cref="Chars"/> for
-/// strings and dates. The buffers are pooled; dispose the batch right after the call.
+/// One encoded <c>Data</c> set for a single [JSImport] call. Each column has <see cref="Sizes"/> values (the item count,
+/// or its collection's element count), column after column: in <see cref="Numbers"/> for numbers, booleans and
+/// objects, in <see cref="Lengths"/> for strings, dates, JSON text and collections. The buffers are pooled; dispose the
+/// batch right after the call.
 /// </summary>
 internal sealed class ColumnarBatch : IDisposable
 {
@@ -36,29 +46,34 @@ internal sealed class ColumnarBatch : IDisposable
     private readonly int lengthsLength;
     private int charLength;
 
-    internal ColumnarBatch(int count, string[] names, int[] kinds, int[] parents, int numberColumns, int stringColumns, int charCapacity)
+    internal ColumnarBatch(int count, string[] names, int[] kinds, int[] parents, int[] sizes, int numberLength, int lengthsLength, int charCapacity)
     {
         Count = count;
         Names = names;
         Kinds = kinds;
         Parents = parents;
-        numberLength = numberColumns * count;
-        lengthsLength = stringColumns * count;
+        Sizes = sizes;
+        this.numberLength = numberLength;
+        this.lengthsLength = lengthsLength;
         numbers = Rent<double>(numberLength);
         lengths = Rent<int>(lengthsLength);
-        chars = Rent<char>(lengthsLength > 0 ? Math.Max(charCapacity, 256) : 0);
+        chars = Rent<char>(charCapacity > 0 ? Math.Max(charCapacity, 256) : 0);
     }
 
+    /// <summary>The number of items.</summary>
     public int Count { get; }
 
-    /// <summary>Row keys, in System.Text.Json's order.</summary>
+    /// <summary>Per column, its key; empty for a collection's elements.</summary>
     public string[] Names { get; }
 
-    /// <summary>A <see cref="ColumnarKind"/> per name.</summary>
+    /// <summary>Per column, a <see cref="ColumnarKind"/>.</summary>
     public int[] Kinds { get; }
 
-    /// <summary>Per name, the index of the nested object's column it belongs to; -1 for the item itself.</summary>
+    /// <summary>Per column, the object or collection column it belongs to; -1 for the item itself.</summary>
     public int[] Parents { get; }
+
+    /// <summary>Per column, its number of values.</summary>
+    public int[] Sizes { get; }
 
     public Span<double> Numbers => numbers.AsSpan(0, numberLength);
 

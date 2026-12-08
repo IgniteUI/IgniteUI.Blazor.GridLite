@@ -19,7 +19,7 @@ internal static class AppValueSerializer
 
     public static JsonTypeInfo GetValueTypeInfo(object value) => Options.GetTypeInfo(value.GetType());
 
-    /// <summary>The contract a <c>Data</c> item type (or a type nested in it) is written with; <see cref="ColumnarSchema{TItem}"/> builds its columns from it.</summary>
+    /// <summary>The contract a <c>Data</c> item type (or a type nested in it) is written with; <see cref="ColumnarSchema"/> builds its columns from it.</summary>
     public static JsonTypeInfo GetTypeInfo(Type type) => Options.GetTypeInfo(type);
 
     [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode",

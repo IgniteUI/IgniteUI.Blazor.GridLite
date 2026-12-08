@@ -21,8 +21,8 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <remarks>
     /// Serialized with reflection, keeping the C# property names. With full trimming the public properties of
     /// <typeparamref name="TItem"/> are kept; complex types nested in it must be preserved by the app.
-    /// On Blazor WebAssembly, items with only string, number, boolean, date or enum properties, or nested objects of
-    /// them, are sent as columns instead, and arrive as the same objects.
+    /// On Blazor WebAssembly, the items are sent as typed columns instead, nested objects and collections included, and
+    /// arrive as the same objects. An item type with a converter, number handling or polymorphism of its own goes as JSON.
     /// </remarks>
     [Parameter]
     public IEnumerable<TItem>? Data { get; set; }

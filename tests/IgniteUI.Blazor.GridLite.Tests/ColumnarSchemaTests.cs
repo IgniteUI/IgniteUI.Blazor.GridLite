@@ -40,6 +40,7 @@ public class ColumnarSchemaTests
         public DateTime DateTime { get; set; }
         public DateTimeOffset DateTimeOffset { get; set; }
         public DateOnly DateOnly { get; set; }
+        public Guid Guid { get; set; }
         public Level Level { get; set; }
         public Wide Wide { get; set; }
         public Signed Signed { get; set; }
@@ -53,6 +54,7 @@ public class ColumnarSchemaTests
         public DateTime? NDateTime { get; set; }
         public DateTimeOffset? NDateTimeOffset { get; set; }
         public DateOnly? NDateOnly { get; set; }
+        public Guid? NGuid { get; set; }
         public Level? NLevel { get; set; }
     }
 
@@ -168,6 +170,40 @@ public class ColumnarSchemaTests
 
     public record Contact(string Name, Level Level);
 
+    public sealed class Group
+    {
+        public string? Name { get; set; }
+        public List<string>? Lines { get; set; }
+    }
+
+    public sealed class WithCollections
+    {
+        public int Id { get; set; }
+        public List<int>? Numbers { get; set; }
+        public string[]? Tags { get; set; }
+        public List<Address?>? Addresses { get; set; }
+        public IEnumerable<Level>? Levels { get; set; }
+        public List<int?>? Maybe { get; set; }
+        public List<DateTime>? Dates { get; set; }
+        public List<Guid>? Ids { get; set; }
+        public List<List<int>?>? Grid { get; set; }
+        public List<Group>? Groups { get; set; }
+        public List<double>? Weights { get; set; }
+        public Dictionary<string, double>? Scores { get; set; }
+        public List<object?>? Mixed { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        public List<string>? NeverList { get; set; }
+
+        public Group? Lead { get; set; }
+    }
+
+    public sealed class Tree
+    {
+        public string Name { get; set; } = "";
+        public List<Tree> Children { get; set; } = [];
+    }
+
     // A positional record with computed properties, as in the Grid Lite samples.
     public record Member(int Id, string FirstName, string LastName, DateOnly Registered, bool Active)
     {
@@ -189,29 +225,45 @@ public class ColumnarSchemaTests
         public DateTime Placed { get; set; }
     }
 
-    // Fallback types: each has one property or contract feature the encoder cannot reproduce.
-    public sealed class Node { public int Id { get; set; } public Node? Next { get; set; } }
-    public sealed class Indirect { public int Id { get; set; } public IndirectChild? Child { get; set; } }
-    public sealed class IndirectChild { public Indirect? Back { get; set; } }
+    // Values without a column kind of their own: each is its JSON text.
     public struct Point { public int X { get; set; } }
-    public sealed class WithStructChild { public Point Point { get; set; } }
-    public sealed class WithNestedGuid { public int Id { get; set; } public WithGuid? Child { get; set; } }
-    public sealed class WithList { public int Id { get; set; } public List<int> Values { get; set; } = []; }
-    public sealed class WithObject { public object? Value { get; set; } }
-    public sealed class WithGuid { public Guid Key { get; set; } }
-    public sealed class WithChar { public char Letter { get; set; } }
-    public sealed class WithTimeSpan { public TimeSpan Span { get; set; } }
-    public sealed class WithTimeOnly { public TimeOnly Time { get; set; } }
-    public sealed class WithHalf { public Half Value { get; set; } }
-    public sealed class WithInt128 { public Int128 Value { get; set; } }
-    public sealed class WithNInt { public nint Value { get; set; } }
-    public sealed class WithBytes { public byte[] Value { get; set; } = []; }
-    public sealed class WithConverter { [JsonConverter(typeof(JsonStringEnumConverter))] public Level Level { get; set; } }
+
+    public sealed class Node { public int Id { get; set; } public Node? Next { get; set; } }
 
     [JsonConverter(typeof(JsonStringEnumConverter<Named>))]
     public enum Named { One, Two }
 
-    public sealed class WithNamedEnum { public Named Named { get; set; } }
+    [JsonPolymorphic]
+    [JsonDerivedType(typeof(PolymorphicDerived), "derived")]
+    public class PolymorphicBase { public int Id { get; set; } }
+
+    public sealed class PolymorphicDerived : PolymorphicBase { public int More { get; set; } }
+
+    public sealed class Untyped
+    {
+        public char Letter { get; set; }
+        public TimeSpan Span { get; set; }
+        public TimeOnly Time { get; set; }
+        public Half Half { get; set; }
+        public Int128 Big { get; set; }
+        public byte[]? Bytes { get; set; }
+        public object? Any { get; set; }
+        public Point Point { get; set; }
+        public Point? MaybePoint { get; set; }
+        public Named Named { get; set; }
+        public Dictionary<string, int>? Map { get; set; }
+
+        // Typed until the type repeats, then JSON text.
+        public Node? Node { get; set; }
+
+        // Nested types whose contract only the serializer can reproduce.
+        public PolymorphicBase? Poly { get; set; }
+        public WithExtensionData? Extra { get; set; }
+        public WithConverter? Converted { get; set; }
+    }
+
+    // Whole-type fallbacks: the item type's own contract changes how it is written.
+    public sealed class WithConverter { [JsonConverter(typeof(JsonStringEnumConverter))] public Level Level { get; set; } }
     public sealed class WithNumberHandling { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public int Value { get; set; } }
 
     [JsonNumberHandling(JsonNumberHandling.WriteAsString)]
@@ -224,12 +276,6 @@ public class ColumnarSchemaTests
         [JsonExtensionData]
         public Dictionary<string, object>? Extra { get; set; }
     }
-
-    [JsonPolymorphic]
-    [JsonDerivedType(typeof(PolymorphicDerived), "derived")]
-    public class PolymorphicBase { public int Id { get; set; } }
-
-    public sealed class PolymorphicDerived : PolymorphicBase { public int More { get; set; } }
 
     public sealed class WithCallback : IJsonOnSerializing
     {
@@ -247,6 +293,12 @@ public class ColumnarSchemaTests
     }
 
     public sealed class WithProtoKey { [JsonPropertyName("__proto__")] public string? Value { get; set; } }
+
+    public sealed class WithSkippedDefaultSpan
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public TimeSpan Span { get; set; }
+    }
 
     public sealed class WithDuplicateNames
     {
@@ -285,9 +337,9 @@ public class ColumnarSchemaTests
                 Text = "Ann", Int = 1, Long = 1L << 40, Short = -2, Byte = 3, SByte = -4, UShort = 5, UInt = 6, ULong = 7,
                 Double = 1.25, Float = 0.1f, Decimal = 9.99m, Bool = true,
                 DateTime = new DateTime(2024, 3, 5, 10, 30, 0), DateTimeOffset = new DateTimeOffset(2024, 3, 5, 10, 30, 0, TimeSpan.FromHours(2)),
-                DateOnly = new DateOnly(2024, 3, 5), Level = Level.High, Wide = Wide.Max, Signed = Signed.Minus, Access = Access.Read | Access.Write,
+                DateOnly = new DateOnly(2024, 3, 5), Guid = new Guid("0F8FAD5B-D9CB-469F-A165-70867728950E"), Level = Level.High, Wide = Wide.Max, Signed = Signed.Minus, Access = Access.Read | Access.Write,
                 NInt = 0, NLong = -1, NDouble = -0.0, NFloat = 1.1f, NDecimal = 1.10m, NBool = false,
-                NDateTime = local, NDateTimeOffset = DateTimeOffset.MaxValue, NDateOnly = DateOnly.MinValue, NLevel = Level.Low,
+                NDateTime = local, NDateTimeOffset = DateTimeOffset.MaxValue, NDateOnly = DateOnly.MinValue, NGuid = Guid.Empty, NLevel = Level.Low,
             },
             new(),
             new()
@@ -467,6 +519,111 @@ public class ColumnarSchemaTests
     }
 
     [Fact]
+    public void Collections_MatchJson()
+    {
+        AssertParity<WithCollections>(
+        [
+            new()
+            {
+                Id = 1, Numbers = [1, -2, int.MaxValue], Tags = ["a", "Ünïcode 😀", "lone \uD83D", ""],
+                Addresses = [new() { City = "Sofia", Geo = new() { Lat = 1.5 } }, null, new()],
+                Levels = [Level.High, (Level)77], Maybe = [1, null, 3], Dates = [new DateTime(2026, 1, 2, 3, 4, 5, 600)],
+                Ids = [new Guid("0F8FAD5B-D9CB-469F-A165-70867728950E")], Grid = [[1, 2], null, []],
+                Groups = [new() { Name = "g", Lines = ["x", "y"] }, new()], Weights = [0.1, -0.0],
+                Scores = new() { ["math"] = 0.1, ["art"] = -0.0 }, Mixed = [1, "two", null, new Geo { Lat = 3 }],
+                NeverList = ["x"], Lead = new() { Lines = [] },
+            },
+            // Missing collections: keys left out, and null for the Never property.
+            new() { Id = 2 },
+            new()
+            {
+                Id = 3, Numbers = [], Tags = [], Addresses = [], Levels = [], Maybe = [], Dates = [], Ids = [], Grid = [],
+                Groups = [], Weights = [], Scores = [], Mixed = [], NeverList = [],
+            },
+        ]);
+    }
+
+    [Fact]
+    public void ColumnKinds_TypeWhatTheyCan()
+    {
+        // Parity holds with JSON text too, so pin which values get typed columns.
+        Assert.Equal(
+        [
+            "Id:Number", "Numbers:List", "Numbers[]:Number", "Tags:List", "Tags[]:String", "Addresses:List",
+            "Addresses[]:Object", "Addresses[].City:String", "Addresses[].zip:Number", "Addresses[].Geo:Object",
+            "Addresses[].Geo.Lat:Number", "Addresses[].Geo.Lng:Number", "Levels:List", "Levels[]:Number", "Maybe:List",
+            "Maybe[]:Number", "Dates:List", "Dates[]:String", "Ids:List", "Ids[]:String", "Grid:List", "Grid[]:List",
+            "Grid[][]:Number", "Groups:List", "Groups[]:Object", "Groups[].Name:String", "Groups[].Lines:List",
+            "Groups[].Lines[]:String", "Weights:List", "Weights[]:Number", "Scores:Json", "Mixed:List", "Mixed[]:Json",
+            "NeverList:List", "NeverList[]:String", "Lead:Object", "Lead.Name:String", "Lead.Lines:List",
+            "Lead.Lines[]:String",
+        ],
+        ColumnKinds<WithCollections>());
+
+        Assert.Equal(
+        [
+            "Id:Number", "Billing:Object", "Billing.City:String", "Billing.zip:Number", "Billing.Geo:Object",
+            "Billing.Geo.Lat:Number", "Billing.Geo.Lng:Number", "Note:String", "Shipping:Object", "Shipping.City:String",
+            "Shipping.zip:Number", "Shipping.Geo:Object", "Shipping.Geo.Lat:Number", "Shipping.Geo.Lng:Number",
+            "Contact:Object", "Contact.Name:String", "Contact.Level:Number", "Placed:String",
+        ],
+        ColumnKinds<Order>());
+
+        // A type inside itself is JSON text from its first repeat.
+        Assert.Equal(["Id:Number", "Next:Json"], ColumnKinds<Node>());
+    }
+
+    [Fact]
+    public void CollectionOfTheItemType_MatchesJson()
+    {
+        AssertParity<Tree>(
+        [
+            new() { Name = "root", Children = [new() { Name = "a", Children = [new() { Name = "a1" }] }, new() { Name = "b" }] },
+            new() { Name = "leaf" },
+        ]);
+    }
+
+    [Fact]
+    public void ValuesWithoutAColumnKind_AreJsonText_MatchJson()
+    {
+        AssertParity<Untyped>(
+        [
+            new()
+            {
+                Letter = 'é', Span = new TimeSpan(1, 2, 3, 4, 5), Time = new TimeOnly(23, 59, 59, 999), Half = (Half)1.5,
+                Big = Int128.MaxValue, Bytes = [1, 2, 255], Any = new Geo { Lat = 1 }, Point = new() { X = 7 },
+                MaybePoint = new Point { X = -1 }, Named = Named.Two, Map = new() { ["a"] = 1, ["__proto__"] = 2 },
+                Node = new() { Id = 1, Next = new() { Id = 2, Next = new() { Id = 3 } } },
+                Poly = new PolymorphicDerived { Id = 4, More = 5 },
+                Extra = new() { Id = 6, Extra = new() { ["x"] = 1 } }, Converted = new() { Level = Level.High },
+            },
+            new() { Any = "text" },
+            new() { Any = 5, Node = new() { Id = 1 } },
+        ]);
+
+        Assert.Contains(ColumnarKind.Json, ColumnarSchema<Untyped>.TryEncode([new Untyped()], out var batch, out _)
+            ? batch.Kinds.Select(k => k & ~ColumnarKind.MissingAsNull) : []);
+        batch?.Dispose();
+    }
+
+    [Fact]
+    public void ValueJsonCannotWrite_InACollection_FallsBackToJson()
+    {
+        // In a typed column and in JSON text.
+        WithCollections[][] sets =
+        [
+            [new() { Id = 1 }, new() { Id = 2, Weights = [double.NaN] }],
+            [new() { Id = 1 }, new() { Id = 2, Scores = new() { ["x"] = double.NaN } }],
+        ];
+        Assert.NotNull(ColumnarSchema<WithCollections>.Instance);
+        foreach (var items in sets)
+        {
+            Assert.False(ColumnarSchema<WithCollections>.TryEncode(items, out _, out var data));
+            Assert.Throws<ArgumentException>(() => JsonSerializer.Serialize(data, AppValueSerializer.GetDataTypeInfo<WithCollections>()));
+        }
+    }
+
+    [Fact]
     public void PositionalRecord_MatchesJson()
     {
         AssertParity<Member>(
@@ -525,11 +682,9 @@ public class ColumnarSchemaTests
 
     public static TheoryData<Type> UnsupportedTypes() =>
     [
-        typeof(Node), typeof(Indirect), typeof(WithStructChild), typeof(WithNestedGuid), typeof(WithList), typeof(WithObject), typeof(WithGuid), typeof(WithChar), typeof(WithTimeSpan),
-        typeof(WithTimeOnly), typeof(WithHalf), typeof(WithInt128), typeof(WithNInt), typeof(WithBytes), typeof(WithConverter),
-        typeof(WithNamedEnum), typeof(WithNumberHandling), typeof(WithTypeNumberHandling), typeof(WithExtensionData),
-        typeof(PolymorphicBase), typeof(WithCallback), typeof(WithField), typeof(WithProtoKey), typeof(WithDuplicateNames),
-        typeof(Dictionary<string, object>), typeof(string), typeof(object), typeof(List<int>),
+        typeof(WithConverter), typeof(WithNumberHandling), typeof(WithTypeNumberHandling), typeof(WithExtensionData),
+        typeof(PolymorphicBase), typeof(WithCallback), typeof(WithField), typeof(WithProtoKey), typeof(WithSkippedDefaultSpan),
+        typeof(WithDuplicateNames), typeof(Dictionary<string, object>), typeof(string), typeof(object), typeof(List<int>),
     ];
 
     [Theory]
@@ -544,8 +699,8 @@ public class ColumnarSchemaTests
     [Fact]
     public void UnsupportedType_TryEncode_ReturnsTheDataUntouched()
     {
-        var data = new List<WithGuid> { new() };
-        Assert.False(ColumnarSchema<WithGuid>.TryEncode(data, out var batch, out var items));
+        var data = new List<WithConverter> { new() };
+        Assert.False(ColumnarSchema<WithConverter>.TryEncode(data, out var batch, out var items));
         Assert.Null(batch);
         Assert.Same(data, items);
     }
@@ -590,6 +745,25 @@ public class ColumnarSchemaTests
         }
     }
 
+    // Each column as its path ("a.b", "[]" for elements) and kind.
+    private static string[] ColumnKinds<T>() where T : class
+    {
+        Assert.True(ColumnarSchema<T>.TryEncode([], out var batch, out _), ColumnarSchema<T>.UnsupportedReason);
+        using (batch)
+        {
+            var paths = new string[batch.Names.Length];
+            for (var c = 0; c < paths.Length; c++)
+            {
+                var parent = batch.Parents[c];
+                var name = batch.Names[c].Length == 0 ? "[]" : batch.Names[c];
+                paths[c] = parent < 0 ? name : paths[parent] + (name == "[]" ? "" : ".") + name;
+            }
+
+            string[] kinds = ["Number", "Boolean", "String", "Object", "Json", "List"];
+            return [.. paths.Select((path, c) => $"{path}:{kinds[batch.Kinds[c] & 7]}")];
+        }
+    }
+
     private static void AssertParity<T>(IReadOnlyList<T> items) where T : class
     {
         var json = JsonSerializer.Serialize(items, AppValueSerializer.GetDataTypeInfo<T>());
@@ -608,99 +782,162 @@ public class ColumnarSchemaTests
     }
 
     private static List<(string Key, object? Value)> FromJsonObject(JsonElement element)
-        => [.. element.EnumerateObject().Select(p => (p.Name, p.Value.ValueKind switch
-        {
-            JsonValueKind.Number => (object?)double.Parse(p.Value.GetRawText(), NumberStyles.Float, CultureInfo.InvariantCulture),
-            JsonValueKind.String => p.Value.GetString(),
-            JsonValueKind.True => true,
-            JsonValueKind.False => false,
-            JsonValueKind.Null => null,
-            JsonValueKind.Object => FromJsonObject(p.Value),
-            _ => throw new InvalidOperationException($"Unexpected {p.Value.ValueKind} in {p.Name}"),
-        }))];
+        => [.. element.EnumerateObject().Select(p => (p.Name, FromJsonValue(p.Value)))];
+
+    private static object? FromJsonValue(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Number => double.Parse(value.GetRawText(), NumberStyles.Float, CultureInfo.InvariantCulture),
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        JsonValueKind.Null => null,
+        JsonValueKind.Object => FromJsonObject(value),
+        JsonValueKind.Array => value.EnumerateArray().Select(FromJsonValue).ToList(),
+        _ => throw new InvalidOperationException($"Unexpected {value.ValueKind}"),
+    };
+
+    // JS undefined: no key.
+    private static readonly object Missing = new();
 
     // A transcription of decodeColumnarRows in igc-grid-lite-entry.js, including the single UTF-16 decode of all strings.
     private static List<List<(string Key, object? Value)>> Decode(ColumnarBatch batch)
     {
         var text = Encoding.Unicode.GetString(batch.CharBytes);
-        var count = batch.Count;
-        var columns = new List<(string Name, int Kind, int Parent, bool MissingAsNull, int Base, int[] At)>();
-        int numberBlock = 0, stringBlock = 0, textAt = 0;
-        for (var c = 0; c < batch.Names.Length; c++)
+        var numbers = batch.Numbers.ToArray();
+        var lengths = batch.Lengths.ToArray();
+        var columnCount = batch.Names.Length;
+        var slotAt = new int[columnCount];
+        var textAt = new int[columnCount];
+        var children = Enumerable.Range(0, columnCount).Select(_ => new List<int>()).ToArray();
+        var itemColumns = new List<int>();
+        int numberSlot = 0, lengthSlot = 0, textPosition = 0;
+        for (var c = 0; c < columnCount; c++)
         {
-            var kind = batch.Kinds[c] & 3;
-            var missingAsNull = (batch.Kinds[c] & ColumnarKind.MissingAsNull) != 0;
-            if (kind == ColumnarKind.String)
+            var kind = batch.Kinds[c] & 7;
+            if (kind is ColumnarKind.String or ColumnarKind.Json or ColumnarKind.List)
             {
-                var @base = count * stringBlock++;
-                columns.Add((batch.Names[c], kind, batch.Parents[c], missingAsNull, @base, [textAt]));
-                for (var i = 0; i < count; i++)
+                slotAt[c] = lengthSlot;
+                if (kind != ColumnarKind.List)
                 {
-                    textAt += Math.Max(0, batch.Lengths[@base + i]);
+                    textAt[c] = textPosition;
+                    for (var i = 0; i < batch.Sizes[c]; i++)
+                    {
+                        textPosition += Math.Max(0, lengths[lengthSlot + i]);
+                    }
                 }
+
+                lengthSlot += batch.Sizes[c];
             }
             else
             {
-                columns.Add((batch.Names[c], kind, batch.Parents[c], missingAsNull, count * numberBlock++, [0]));
+                slotAt[c] = numberSlot;
+                numberSlot += batch.Sizes[c];
             }
+
+            (batch.Parents[c] < 0 ? itemColumns : children[batch.Parents[c]]).Add(c);
         }
 
-        var rows = new List<List<(string, object?)>>();
-        var objects = new List<(string, object?)>?[columns.Count];
-        for (var i = 0; i < count; i++)
+        var rows = Enumerable.Range(0, batch.Count).Select(_ => new List<(string, object?)>()).ToList();
+        foreach (var c in itemColumns)
         {
-            var row = new List<(string, object?)>();
-            for (var c = 0; c < columns.Count; c++)
-            {
-                var column = columns[c];
-                var target = column.Parent < 0 ? row : objects[column.Parent];
-                if (column.Kind == ColumnarKind.String)
-                {
-                    var length = batch.Lengths[column.Base + i];
-                    if (length >= 0)
-                    {
-                        var at = column.At[0];
-                        column.At[0] += length;
-                        target?.Add((column.Name, text.Substring(at, length)));
-                    }
-                    else if (column.MissingAsNull)
-                    {
-                        target?.Add((column.Name, null));
-                    }
-
-                    continue;
-                }
-
-                var value = batch.Numbers[column.Base + i];
-                if (column.Kind == ColumnarKind.Object)
-                {
-                    objects[c] = target is not null && !double.IsNaN(value) ? [] : null;
-                }
-
-                if (target is null)
-                {
-                    continue;
-                }
-
-                if (!double.IsNaN(value))
-                {
-                    target.Add((column.Name, column.Kind switch
-                    {
-                        ColumnarKind.Object => objects[c],
-                        ColumnarKind.Boolean => value == 1,
-                        _ => value,
-                    }));
-                }
-                else if (column.MissingAsNull)
-                {
-                    target.Add((column.Name, null));
-                }
-            }
-
-            rows.Add(row);
+            ValuesOf(c, [.. rows]);
         }
 
         return rows;
+
+        object?[]? ValuesOf(int c, object?[]? targets = null)
+        {
+            var kind = batch.Kinds[c] & 7;
+            var missing = (batch.Kinds[c] & ColumnarKind.MissingAsNull) != 0 ? null : Missing;
+            var size = batch.Sizes[c];
+            var at = slotAt[c];
+            var values = targets is null ? new object?[size] : null;
+            void Put(int i, object? value)
+            {
+                if (values is not null)
+                {
+                    values[i] = value;
+                }
+                else if (targets![i] is List<(string, object?)> target && value != Missing)
+                {
+                    target.Add((batch.Names[c], value));
+                }
+            }
+
+            switch (kind)
+            {
+                case ColumnarKind.String or ColumnarKind.Json:
+                    var position = textAt[c];
+                    for (var i = 0; i < size; i++)
+                    {
+                        var length = lengths[at + i];
+                        if (length < 0)
+                        {
+                            Put(i, missing);
+                            continue;
+                        }
+
+                        var part = text.Substring(position, length);
+                        position += length;
+                        if (kind == ColumnarKind.Json)
+                        {
+                            using var parsed = JsonDocument.Parse(part);
+                            Put(i, FromJsonValue(parsed.RootElement));
+                        }
+                        else
+                        {
+                            Put(i, part);
+                        }
+                    }
+
+                    break;
+                case ColumnarKind.List:
+                    var elements = ValuesOf(children[c][0])!;
+                    var element = 0;
+                    for (var i = 0; i < size; i++)
+                    {
+                        var length = lengths[at + i];
+                        if (length < 0)
+                        {
+                            Put(i, missing);
+                            continue;
+                        }
+
+                        Put(i, elements.Skip(element).Take(length).ToList());
+                        element += length;
+                    }
+
+                    break;
+                case ColumnarKind.Object:
+                    var objects = new object?[size];
+                    for (var i = 0; i < size; i++)
+                    {
+                        objects[i] = double.IsNaN(numbers[at + i]) ? missing : new List<(string, object?)>();
+                    }
+
+                    foreach (var child in children[c])
+                    {
+                        ValuesOf(child, objects);
+                    }
+
+                    for (var i = 0; i < size; i++)
+                    {
+                        Put(i, objects[i]);
+                    }
+
+                    break;
+                default:
+                    for (var i = 0; i < size; i++)
+                    {
+                        var value = numbers[at + i];
+                        Put(i, double.IsNaN(value) ? missing : kind == ColumnarKind.Boolean ? value == 1 : value);
+                    }
+
+                    break;
+            }
+
+            return values;
+        }
     }
 
     private static string Describe(List<List<(string Key, object? Value)>> rows)
@@ -720,26 +957,40 @@ public class ColumnarSchemaTests
         foreach (var (key, value) in row)
         {
             text.Append(key).Append('=');
-            switch (value)
-            {
-                case List<(string, object?)> nested:
-                    text.Append('{');
-                    Describe(nested, text);
-                    text.Append('}');
-                    break;
-                default:
-                    text.Append(value switch
-                    {
-                        null => "null",
-                        double d => $"number:{d.ToString("R", CultureInfo.InvariantCulture)}:{BitConverter.DoubleToInt64Bits(d):X16}",
-                        bool b => $"boolean:{b}",
-                        string s => $"string:{string.Join(' ', s.Select(ch => ((int)ch).ToString("X4", CultureInfo.InvariantCulture)))}",
-                        _ => throw new InvalidOperationException(),
-                    });
-                    break;
-            }
-
+            Describe(value, text);
             text.Append("; ");
+        }
+    }
+
+    private static void Describe(object? value, StringBuilder text)
+    {
+        switch (value)
+        {
+            case List<(string, object?)> nested:
+                text.Append('{');
+                Describe(nested, text);
+                text.Append('}');
+                break;
+            case List<object?> array:
+                text.Append('[');
+                foreach (var item in array)
+                {
+                    Describe(item, text);
+                    text.Append(", ");
+                }
+
+                text.Append(']');
+                break;
+            default:
+                text.Append(value switch
+                {
+                    null => "null",
+                    double d => $"number:{d.ToString("R", CultureInfo.InvariantCulture)}:{BitConverter.DoubleToInt64Bits(d):X16}",
+                    bool b => $"boolean:{b}",
+                    string s => $"string:{string.Join(' ', s.Select(ch => ((int)ch).ToString("X4", CultureInfo.InvariantCulture)))}",
+                    _ => throw new InvalidOperationException(),
+                });
+                break;
         }
     }
 }
