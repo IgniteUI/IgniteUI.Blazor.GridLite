@@ -38,13 +38,13 @@ internal sealed class ColumnarSchema
         parents = [.. columns.Select(c => c.Parent)];
     }
 
-    /// <summary>The schema for <paramref name="itemType"/>, or why it goes as JSON.</summary>
-    public static (ColumnarSchema? Schema, string? Reason) Build(Type itemType)
+    /// <summary>The schema for <typeparamref name="TItem"/>, or why it goes as JSON.</summary>
+    public static (ColumnarSchema? Schema, string? Reason) Build<TItem>() where TItem : class
     {
         try
         {
             var columns = new List<Column>();
-            var reason = AddProperties(AppValueSerializer.GetTypeInfo(itemType), itemType, [], -1, -1, [itemType], columns);
+            var reason = AddProperties<TItem>(AppValueSerializer.GetTypeInfo(typeof(TItem)), typeof(TItem), [], -1, -1, [typeof(TItem)], columns);
             return reason is null ? (new ColumnarSchema([.. columns]), null) : (null, reason);
         }
         catch (Exception ex)
@@ -139,9 +139,11 @@ internal sealed class ColumnarSchema
 
     /// <summary>
     /// Adds the columns for the properties <paramref name="info"/> writes, in that order. <paramref name="path"/> holds
-    /// the getters from the table's row (an <paramref name="owner"/>) to this object. Returns why it cannot be encoded.
+    /// the getters from the table's row (an <paramref name="owner"/>, read as <typeparamref name="TRow"/>) to this
+    /// object. Returns why it cannot be encoded.
     /// </summary>
-    private static string? AddProperties(JsonTypeInfo info, Type owner, MethodInfo[] path, int parent, int table, HashSet<Type> expanding, List<Column> columns)
+    private static string? AddProperties<TRow>(JsonTypeInfo info, Type owner, MethodInfo[] path, int parent, int table, HashSet<Type> expanding, List<Column> columns)
+        where TRow : class
     {
         if (info.Kind != JsonTypeInfoKind.Object)
         {
@@ -183,7 +185,7 @@ internal sealed class ColumnarSchema
                 return $"{p.Name} has an ignore condition that is not supported.";
             }
 
-            var reason = AddValue(p.Name, AppValueSerializer.GetTypeInfo(p.PropertyType), owner, [.. path, getter],
+            var reason = AddValue<TRow>(p.Name, AppValueSerializer.GetTypeInfo(p.PropertyType), owner, [.. path, getter],
                 missingAsNull, skipDefault, parent, table, expanding, columns);
             if (reason is not null)
             {
@@ -198,10 +200,10 @@ internal sealed class ColumnarSchema
     /// Adds the columns for one value: a typed column; a nested object or a collection, followed by its columns; or,
     /// when those do not fit, its JSON text.
     /// </summary>
-    private static string? AddValue(string name, JsonTypeInfo info, Type owner, MethodInfo[] getters, bool missingAsNull,
-        bool skipDefault, int parent, int table, HashSet<Type> expanding, List<Column> columns)
+    private static string? AddValue<TRow>(string name, JsonTypeInfo info, Type owner, MethodInfo[] getters, bool missingAsNull,
+        bool skipDefault, int parent, int table, HashSet<Type> expanding, List<Column> columns) where TRow : class
     {
-        if (CreateTypedColumn(name, info.Type, owner, getters, missingAsNull, skipDefault) is { } column)
+        if (CreateTypedColumn<TRow>(name, info.Type, owner, getters, missingAsNull, skipDefault) is { } column)
         {
             column.Parent = parent;
             column.Table = table;
@@ -217,21 +219,21 @@ internal sealed class ColumnarSchema
 
         var start = columns.Count;
         if ((info.Kind == JsonTypeInfoKind.Enumerable
-                && TryAddList(name, info, owner, getters, missingAsNull, parent, table, expanding, columns))
+                && TryAddList<TRow>(name, info, owner, getters, missingAsNull, parent, table, expanding, columns))
             || (info.Kind == JsonTypeInfoKind.Object && !info.Type.IsValueType
-                && TryAddObject(name, info, owner, getters, missingAsNull, parent, table, expanding, columns)))
+                && TryAddObject<TRow>(name, info, owner, getters, missingAsNull, parent, table, expanding, columns)))
         {
             return null;
         }
 
         columns.RemoveRange(start, columns.Count - start);
-        columns.Add(new JsonColumn(name, missingAsNull, Column.Compile<object?>(owner, getters), info) { Parent = parent, Table = table });
+        columns.Add(new JsonColumn<TRow>(name, missingAsNull, Column.Getter<TRow, object?>(owner, getters), info) { Parent = parent, Table = table });
         return null;
     }
 
     /// <summary>A nested object: its column, then its properties' columns. False when it has to be JSON text.</summary>
-    private static bool TryAddObject(string name, JsonTypeInfo info, Type owner, MethodInfo[] getters, bool missingAsNull,
-        int parent, int table, HashSet<Type> expanding, List<Column> columns)
+    private static bool TryAddObject<TRow>(string name, JsonTypeInfo info, Type owner, MethodInfo[] getters, bool missingAsNull,
+        int parent, int table, HashSet<Type> expanding, List<Column> columns) where TRow : class
     {
         // A type inside itself would add columns forever: from there on it is JSON text.
         if (!expanding.Add(info.Type))
@@ -242,8 +244,8 @@ internal sealed class ColumnarSchema
         try
         {
             var index = columns.Count;
-            columns.Add(new ObjectColumn(name, missingAsNull, Column.Compile<object?>(owner, getters)) { Parent = parent, Table = table });
-            return AddProperties(info, owner, getters, index, table, expanding, columns) is null;
+            columns.Add(new ObjectColumn<TRow>(name, missingAsNull, Column.Getter<TRow, object?>(owner, getters)) { Parent = parent, Table = table });
+            return AddProperties<TRow>(info, owner, getters, index, table, expanding, columns) is null;
         }
         finally
         {
@@ -252,8 +254,8 @@ internal sealed class ColumnarSchema
     }
 
     /// <summary>A collection: its column, then the column of its elements, which are the rows of its table.</summary>
-    private static bool TryAddList(string name, JsonTypeInfo info, Type owner, MethodInfo[] getters, bool missingAsNull,
-        int parent, int table, HashSet<Type> expanding, List<Column> columns)
+    private static bool TryAddList<TRow>(string name, JsonTypeInfo info, Type owner, MethodInfo[] getters, bool missingAsNull,
+        int parent, int table, HashSet<Type> expanding, List<Column> columns) where TRow : class
     {
         if (info.ElementType is not { } elementType)
         {
@@ -261,10 +263,10 @@ internal sealed class ColumnarSchema
         }
 
         var index = columns.Count;
-        columns.Add(new ListColumn(name, missingAsNull, Column.Compile<IEnumerable?>(owner, getters)) { Parent = parent, Table = table });
+        columns.Add(new ListColumn<TRow>(name, missingAsNull, Column.Getter<TRow, IEnumerable?>(owner, getters)) { Parent = parent, Table = table });
 
-        // JSON writes a null element as null.
-        return AddValue("", AppValueSerializer.GetTypeInfo(elementType), elementType, [], missingAsNull: true,
+        // Elements are read as objects (they may be boxed values). JSON writes a null element as null.
+        return AddValue<object>("", AppValueSerializer.GetTypeInfo(elementType), elementType, [], missingAsNull: true,
             skipDefault: false, index, index, expanding, columns) is null;
     }
 
@@ -297,27 +299,28 @@ internal sealed class ColumnarSchema
     }
 
     /// <summary>A typed column for a value of <paramref name="type"/>, or null when it has none.</summary>
-    private static Column? CreateTypedColumn(string name, Type type, Type owner, MethodInfo[] getters, bool missingAsNull, bool skipDefault)
+    private static Column? CreateTypedColumn<TRow>(string name, Type type, Type owner, MethodInfo[] getters, bool missingAsNull, bool skipDefault)
+        where TRow : class
     {
         if (type == typeof(string))
-            return new StringColumn(name, missingAsNull, Column.Compile<string?>(owner, getters));
+            return new StringColumn<TRow>(name, missingAsNull, Column.Getter<TRow, string?>(owner, getters));
         if (type == typeof(bool))
-            return new BooleanColumn(name, missingAsNull, Column.Compile<bool>(owner, getters), skipDefault);
+            return new BooleanColumn<TRow>(name, missingAsNull, Column.Getter<TRow, bool>(owner, getters), skipDefault);
         if (type == typeof(bool?))
-            return new NullableBooleanColumn(name, missingAsNull, Column.Compile<bool?>(owner, getters));
+            return new NullableBooleanColumn<TRow>(name, missingAsNull, Column.Getter<TRow, bool?>(owner, getters));
 
         var valueType = Nullable.GetUnderlyingType(type);
         var nullable = valueType is not null;
         valueType ??= type;
 
         if (valueType == typeof(DateTime))
-            return Formatted<DateTime>(name, nullable, owner, getters, missingAsNull, skipDefault);
+            return Formatted<TRow, DateTime>(name, nullable, owner, getters, missingAsNull, skipDefault);
         if (valueType == typeof(DateTimeOffset))
-            return Formatted<DateTimeOffset>(name, nullable, owner, getters, missingAsNull, skipDefault);
+            return Formatted<TRow, DateTimeOffset>(name, nullable, owner, getters, missingAsNull, skipDefault);
         if (valueType == typeof(DateOnly))
-            return Formatted<DateOnly>(name, nullable, owner, getters, missingAsNull, skipDefault);
+            return Formatted<TRow, DateOnly>(name, nullable, owner, getters, missingAsNull, skipDefault);
         if (valueType == typeof(Guid))
-            return Formatted<Guid>(name, nullable, owner, getters, missingAsNull, skipDefault);
+            return Formatted<TRow, Guid>(name, nullable, owner, getters, missingAsNull, skipDefault);
 
         // Enums are written as numbers: read as their underlying type (the getter converts).
         if (valueType.IsEnum)
@@ -331,36 +334,36 @@ internal sealed class ColumnarSchema
             valueType = Enum.GetUnderlyingType(valueType);
         }
 
-        return Number<int>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
-            ?? Number<double>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
-            ?? Number<long>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
-            ?? Number<float>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
-            ?? Number<decimal>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
-            ?? Number<short>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
-            ?? Number<byte>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
-            ?? Number<sbyte>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
-            ?? Number<ushort>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
-            ?? Number<uint>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
-            ?? Number<ulong>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault);
+        return Number<TRow, int>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
+            ?? Number<TRow, double>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
+            ?? Number<TRow, long>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
+            ?? Number<TRow, float>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
+            ?? Number<TRow, decimal>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
+            ?? Number<TRow, short>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
+            ?? Number<TRow, byte>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
+            ?? Number<TRow, sbyte>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
+            ?? Number<TRow, ushort>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
+            ?? Number<TRow, uint>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault)
+            ?? Number<TRow, ulong>(name, valueType, nullable, owner, getters, missingAsNull, skipDefault);
     }
 
-    private static Column Formatted<TValue>(string name, bool nullable, Type owner, MethodInfo[] getters, bool missingAsNull, bool skipDefault)
-        where TValue : struct
+    private static Column Formatted<TRow, TValue>(string name, bool nullable, Type owner, MethodInfo[] getters, bool missingAsNull, bool skipDefault)
+        where TRow : class where TValue : struct
         => nullable
-            ? new NullableFormattedColumn<TValue>(name, missingAsNull, Column.Compile<TValue?>(owner, getters))
-            : new FormattedColumn<TValue>(name, missingAsNull, Column.Compile<TValue>(owner, getters), skipDefault);
+            ? new NullableFormattedColumn<TRow, TValue>(name, missingAsNull, Column.Getter<TRow, TValue?>(owner, getters))
+            : new FormattedColumn<TRow, TValue>(name, missingAsNull, Column.Getter<TRow, TValue>(owner, getters), skipDefault);
 
-    private static Column? Number<TValue>(string name, Type valueType, bool nullable, Type owner, MethodInfo[] getters, bool missingAsNull, bool skipDefault)
-        where TValue : struct, INumberBase<TValue>
+    private static Column? Number<TRow, TValue>(string name, Type valueType, bool nullable, Type owner, MethodInfo[] getters, bool missingAsNull, bool skipDefault)
+        where TRow : class where TValue : struct, INumberBase<TValue>
         => valueType != typeof(TValue) ? null
-            : nullable ? new NullableNumberColumn<TValue>(name, missingAsNull, Column.Compile<TValue?>(owner, getters))
-            : new NumberColumn<TValue>(name, missingAsNull, Column.Compile<TValue>(owner, getters), skipDefault);
+            : nullable ? new NullableNumberColumn<TRow, TValue>(name, missingAsNull, Column.Getter<TRow, TValue?>(owner, getters))
+            : new NumberColumn<TRow, TValue>(name, missingAsNull, Column.Getter<TRow, TValue>(owner, getters), skipDefault);
 }
 
 /// <summary>The <see cref="ColumnarSchema"/> for <typeparamref name="TItem"/>, built once.</summary>
 internal static class ColumnarSchema<TItem> where TItem : class
 {
-    private static readonly (ColumnarSchema? Schema, string? Reason) Built = ColumnarSchema.Build(typeof(TItem));
+    private static readonly (ColumnarSchema? Schema, string? Reason) Built = ColumnarSchema.Build<TItem>();
 
     /// <summary>The schema, or null when <typeparamref name="TItem"/> goes as JSON.</summary>
     public static ColumnarSchema? Instance => Built.Schema;

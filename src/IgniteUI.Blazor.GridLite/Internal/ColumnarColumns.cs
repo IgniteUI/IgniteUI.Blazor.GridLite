@@ -12,7 +12,8 @@ namespace IgniteUI.Blazor.Controls.Internal;
 
 /// <summary>
 /// One column of a <see cref="ColumnarSchema"/>. Its values are read from the rows of its table: the items, or the
-/// elements of the collection column <see cref="Table"/> names.
+/// elements of the collection column <see cref="Table"/> names. A column of the item table reads its rows as the item
+/// type (<c>TRow</c>), a column of an element table as <see cref="object"/>.
 /// </summary>
 internal abstract class Column(string name, int kind, bool missingAsNull)
 {
@@ -27,19 +28,35 @@ internal abstract class Column(string name, int kind, bool missingAsNull)
     public int Table { get; set; } = -1;
 
     /// <summary>
-    /// Compiles <c>row =&gt; ((Owner)row).A.B</c> over <paramref name="getters"/>, converted to
-    /// <typeparamref name="TValue"/> (an enum to its underlying type). A null row or object on the way gives the default:
-    /// its object column marks it missing, and the client skips what is under it.
+    /// The getter for <c>row.A.B</c> over <paramref name="getters"/>, from rows of <typeparamref name="TRow"/> (an
+    /// <paramref name="owner"/>), converted to <typeparamref name="TValue"/>. A property of the item type itself gets a
+    /// delegate straight to its get method, which AOT compiles for the app's item type; anything else is compiled.
+    /// </summary>
+    public static Func<TRow?, TValue> Getter<TRow, TValue>(Type owner, MethodInfo[] getters) where TRow : class
+    {
+        if (getters is [var getter] && owner == typeof(TRow) && typeof(TRow) != typeof(object)
+            && (getter.ReturnType == typeof(TValue) || (!getter.ReturnType.IsValueType && typeof(TValue).IsAssignableFrom(getter.ReturnType))))
+        {
+            return getter.CreateDelegate<Func<TRow?, TValue>>();
+        }
+
+        return Compile<TRow, TValue>(owner, getters);
+    }
+
+    /// <summary>
+    /// Compiles <c>row =&gt; ((Owner)row).A.B</c>, converted to <typeparamref name="TValue"/> (an enum to its underlying
+    /// type). A null row or object on the way gives the default: its object column marks it missing, and the client
+    /// skips what is under it.
     /// </summary>
     [UnconditionalSuppressMessage("AOT", "IL3050:RequiresDynamicCode",
         Justification = "Where dynamic code is not supported, Compile falls back to the expression interpreter.")]
-    public static Func<object?, TValue> Compile<TValue>(Type owner, MethodInfo[] getters)
+    private static Func<TRow?, TValue> Compile<TRow, TValue>(Type owner, MethodInfo[] getters) where TRow : class
     {
-        var row = Expression.Parameter(typeof(object), "row");
+        var row = Expression.Parameter(typeof(TRow), "row");
         var done = Expression.Label(typeof(TValue));
         var locals = new List<ParameterExpression>();
         var body = new List<Expression> { ReturnDefaultIfNull(row, done) };
-        Expression value = Expression.Convert(row, owner);
+        Expression value = owner == typeof(TRow) ? row : Expression.Convert(row, owner);
         for (var i = 0; i < getters.Length; i++)
         {
             value = Expression.Call(value, getters[i]);
@@ -59,7 +76,7 @@ internal abstract class Column(string name, int kind, bool missingAsNull)
         }
 
         body.Add(Expression.Label(done, value));
-        return Expression.Lambda<Func<object?, TValue>>(Expression.Block(locals, body), row).Compile();
+        return Expression.Lambda<Func<TRow?, TValue>>(Expression.Block(locals, body), row).Compile();
     }
 
     // ReferenceEqual: a class's own == operator must not run here.
@@ -82,14 +99,14 @@ internal abstract class TextColumn(string name, int kind, bool missingAsNull) : 
     public abstract bool Fill(ReadOnlySpan<object?> rows, ColumnarBatch batch, Span<int> lengths);
 }
 
-internal sealed class NumberColumn<TValue>(string name, bool missingAsNull, Func<object?, TValue> get, bool skipDefault)
-    : NumberColumn(name, ColumnarKind.Number, missingAsNull) where TValue : struct, INumberBase<TValue>
+internal sealed class NumberColumn<TRow, TValue>(string name, bool missingAsNull, Func<TRow?, TValue> get, bool skipDefault)
+    : NumberColumn(name, ColumnarKind.Number, missingAsNull) where TRow : class where TValue : struct, INumberBase<TValue>
 {
     public override bool Fill(ReadOnlySpan<object?> rows, Span<double> dest)
     {
         for (var i = 0; i < rows.Length; i++)
         {
-            var value = get(rows[i]);
+            var value = get((TRow?)rows[i]);
             var number = ColumnValues.ToDouble(value);
             if (!double.IsFinite(number))
             {
@@ -103,14 +120,14 @@ internal sealed class NumberColumn<TValue>(string name, bool missingAsNull, Func
     }
 }
 
-internal sealed class NullableNumberColumn<TValue>(string name, bool missingAsNull, Func<object?, TValue?> get)
-    : NumberColumn(name, ColumnarKind.Number, missingAsNull) where TValue : struct, INumberBase<TValue>
+internal sealed class NullableNumberColumn<TRow, TValue>(string name, bool missingAsNull, Func<TRow?, TValue?> get)
+    : NumberColumn(name, ColumnarKind.Number, missingAsNull) where TRow : class where TValue : struct, INumberBase<TValue>
 {
     public override bool Fill(ReadOnlySpan<object?> rows, Span<double> dest)
     {
         for (var i = 0; i < rows.Length; i++)
         {
-            if (get(rows[i]) is not { } value)
+            if (get((TRow?)rows[i]) is not { } value)
             {
                 dest[i] = double.NaN;
                 continue;
@@ -129,28 +146,28 @@ internal sealed class NullableNumberColumn<TValue>(string name, bool missingAsNu
     }
 }
 
-internal sealed class BooleanColumn(string name, bool missingAsNull, Func<object?, bool> get, bool skipDefault)
-    : NumberColumn(name, ColumnarKind.Boolean, missingAsNull)
+internal sealed class BooleanColumn<TRow>(string name, bool missingAsNull, Func<TRow?, bool> get, bool skipDefault)
+    : NumberColumn(name, ColumnarKind.Boolean, missingAsNull) where TRow : class
 {
     public override bool Fill(ReadOnlySpan<object?> rows, Span<double> dest)
     {
         for (var i = 0; i < rows.Length; i++)
         {
-            dest[i] = get(rows[i]) ? 1 : skipDefault ? double.NaN : 0;
+            dest[i] = get((TRow?)rows[i]) ? 1 : skipDefault ? double.NaN : 0;
         }
 
         return true;
     }
 }
 
-internal sealed class NullableBooleanColumn(string name, bool missingAsNull, Func<object?, bool?> get)
-    : NumberColumn(name, ColumnarKind.Boolean, missingAsNull)
+internal sealed class NullableBooleanColumn<TRow>(string name, bool missingAsNull, Func<TRow?, bool?> get)
+    : NumberColumn(name, ColumnarKind.Boolean, missingAsNull) where TRow : class
 {
     public override bool Fill(ReadOnlySpan<object?> rows, Span<double> dest)
     {
         for (var i = 0; i < rows.Length; i++)
         {
-            dest[i] = get(rows[i]) switch { true => 1, false => 0, null => double.NaN };
+            dest[i] = get((TRow?)rows[i]) switch { true => 1, false => 0, null => double.NaN };
         }
 
         return true;
@@ -158,29 +175,29 @@ internal sealed class NullableBooleanColumn(string name, bool missingAsNull, Fun
 }
 
 /// <summary>A nested object: 1 where it is there, NaN where it is null.</summary>
-internal sealed class ObjectColumn(string name, bool missingAsNull, Func<object?, object?> get)
-    : NumberColumn(name, ColumnarKind.Object, missingAsNull)
+internal sealed class ObjectColumn<TRow>(string name, bool missingAsNull, Func<TRow?, object?> get)
+    : NumberColumn(name, ColumnarKind.Object, missingAsNull) where TRow : class
 {
     public override bool Fill(ReadOnlySpan<object?> rows, Span<double> dest)
     {
         for (var i = 0; i < rows.Length; i++)
         {
-            dest[i] = get(rows[i]) is null ? double.NaN : 1;
+            dest[i] = get((TRow?)rows[i]) is null ? double.NaN : 1;
         }
 
         return true;
     }
 }
 
-internal sealed class StringColumn(string name, bool missingAsNull, Func<object?, string?> get)
-    : TextColumn(name, ColumnarKind.String, missingAsNull)
+internal sealed class StringColumn<TRow>(string name, bool missingAsNull, Func<TRow?, string?> get)
+    : TextColumn(name, ColumnarKind.String, missingAsNull) where TRow : class
 {
     public override bool Fill(ReadOnlySpan<object?> rows, ColumnarBatch batch, Span<int> lengths)
     {
         var start = batch.Chars.Length;
         for (var i = 0; i < rows.Length; i++)
         {
-            if (get(rows[i]) is not { } value)
+            if (get((TRow?)rows[i]) is not { } value)
             {
                 lengths[i] = -1;
                 continue;
@@ -210,14 +227,14 @@ internal sealed class StringColumn(string name, bool missingAsNull, Func<object?
 }
 
 /// <summary>A value written as text: a date, or a Guid (<see cref="ColumnValues.Format{TValue}"/>).</summary>
-internal sealed class FormattedColumn<TValue>(string name, bool missingAsNull, Func<object?, TValue> get, bool skipDefault)
-    : TextColumn(name, ColumnarKind.String, missingAsNull) where TValue : struct
+internal sealed class FormattedColumn<TRow, TValue>(string name, bool missingAsNull, Func<TRow?, TValue> get, bool skipDefault)
+    : TextColumn(name, ColumnarKind.String, missingAsNull) where TRow : class where TValue : struct
 {
     public override bool Fill(ReadOnlySpan<object?> rows, ColumnarBatch batch, Span<int> lengths)
     {
         for (var i = 0; i < rows.Length; i++)
         {
-            var value = get(rows[i]);
+            var value = get((TRow?)rows[i]);
             if (skipDefault && EqualityComparer<TValue>.Default.Equals(value, default))
             {
                 lengths[i] = -1;
@@ -233,14 +250,14 @@ internal sealed class FormattedColumn<TValue>(string name, bool missingAsNull, F
     }
 }
 
-internal sealed class NullableFormattedColumn<TValue>(string name, bool missingAsNull, Func<object?, TValue?> get)
-    : TextColumn(name, ColumnarKind.String, missingAsNull) where TValue : struct
+internal sealed class NullableFormattedColumn<TRow, TValue>(string name, bool missingAsNull, Func<TRow?, TValue?> get)
+    : TextColumn(name, ColumnarKind.String, missingAsNull) where TRow : class where TValue : struct
 {
     public override bool Fill(ReadOnlySpan<object?> rows, ColumnarBatch batch, Span<int> lengths)
     {
         for (var i = 0; i < rows.Length; i++)
         {
-            if (get(rows[i]) is not { } value)
+            if (get((TRow?)rows[i]) is not { } value)
             {
                 lengths[i] = -1;
                 continue;
@@ -259,14 +276,14 @@ internal sealed class NullableFormattedColumn<TValue>(string name, bool missingA
 /// A value without a column kind of its own, written by the serializer with the same contract and options as the
 /// JSON path. A value it cannot write (NaN in a dictionary, a cycle) sends the data set as JSON, which fails as before.
 /// </summary>
-internal sealed class JsonColumn(string name, bool missingAsNull, Func<object?, object?> get, JsonTypeInfo typeInfo)
-    : TextColumn(name, ColumnarKind.Json, missingAsNull)
+internal sealed class JsonColumn<TRow>(string name, bool missingAsNull, Func<TRow?, object?> get, JsonTypeInfo typeInfo)
+    : TextColumn(name, ColumnarKind.Json, missingAsNull) where TRow : class
 {
     public override bool Fill(ReadOnlySpan<object?> rows, ColumnarBatch batch, Span<int> lengths)
     {
         for (var i = 0; i < rows.Length; i++)
         {
-            if (get(rows[i]) is not { } value)
+            if (get((TRow?)rows[i]) is not { } value)
             {
                 lengths[i] = -1;
                 continue;
@@ -295,18 +312,23 @@ internal sealed class JsonColumn(string name, bool missingAsNull, Func<object?, 
 /// A collection: a count per row, and its elements, every row's back to back, as the rows of the one column that
 /// follows it.
 /// </summary>
-internal sealed class ListColumn(string name, bool missingAsNull, Func<object?, IEnumerable?> get)
-    : Column(name, ColumnarKind.List, missingAsNull)
+internal abstract class ListColumn(string name, bool missingAsNull) : Column(name, ColumnarKind.List, missingAsNull)
 {
     /// <summary>Reads each row's collection once: its element count (-1 = missing), and all elements in order.</summary>
-    public (int[] Counts, ArraySegment<object?> Elements) Collect(ReadOnlySpan<object?> rows)
+    public abstract (int[] Counts, ArraySegment<object?> Elements) Collect(ReadOnlySpan<object?> rows);
+}
+
+internal sealed class ListColumn<TRow>(string name, bool missingAsNull, Func<TRow?, IEnumerable?> get)
+    : ListColumn(name, missingAsNull) where TRow : class
+{
+    public override (int[] Counts, ArraySegment<object?> Elements) Collect(ReadOnlySpan<object?> rows)
     {
         var counts = new int[rows.Length];
         var elements = new object?[Math.Max(rows.Length, 16)];
         var count = 0;
         for (var i = 0; i < rows.Length; i++)
         {
-            if (get(rows[i]) is not { } collection)
+            if (get((TRow?)rows[i]) is not { } collection)
             {
                 counts[i] = -1;
                 continue;
