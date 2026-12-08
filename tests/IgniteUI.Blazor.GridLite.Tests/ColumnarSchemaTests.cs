@@ -168,6 +168,14 @@ public class ColumnarSchemaTests
 
     public record Contact(string Name, Level Level);
 
+    // A positional record with computed properties, as in the Grid Lite samples.
+    public record Member(int Id, string FirstName, string LastName, DateOnly Registered, bool Active)
+    {
+        public string Name => $"{FirstName} {LastName}";
+
+        public string RegisteredLabel => Registered.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+    }
+
     public sealed class Order
     {
         public int Id { get; set; }
@@ -455,6 +463,16 @@ public class ColumnarSchemaTests
             new() { Id = 2 },
             new() { Id = 3, Billing = new(), Shipping = new() { Geo = new() }, Placed = placed },
             new() { Id = 4, Billing = new() { City = "Varna" }, Contact = new("", Level.Low) },
+        ]);
+    }
+
+    [Fact]
+    public void PositionalRecord_MatchesJson()
+    {
+        AssertParity<Member>(
+        [
+            new(1, "Ivy", "Thomas", new DateOnly(2025, 10, 24), true),
+            new(2, "Alice", "", new DateOnly(2026, 3, 30), false),
         ]);
     }
 
