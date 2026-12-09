@@ -164,6 +164,28 @@ public class ScriptParameterTests : BlazorPageTest<Program>
         Assert.That(result, Is.EqualTo("true false testbed.shared"));
     }
 
+    // The grid's bundle defines igc-icon; api.js is a separate entry.
+    [Test]
+    public async Task IconRegisteredThroughApi_RendersInTheGridBundlesIcons()
+    {
+        await OpenScriptsPageAsync();
+
+        var result = await Page.EvaluateAsync<string>(
+            @"async path => {
+                  const { registerIconFromText, setIconRef } = await import(path);
+                  registerIconFromText('probe', '<svg viewBox=""0 0 24 24""><path id=""probe-path"" d=""M0 0h24v24H0z""/></svg>', 'testbed');
+                  setIconRef('probe-alias', 'default', { name: 'probe', collection: 'testbed' });
+                  const icons = [['probe', 'testbed'], ['probe-alias', 'default']].map(([name, collection]) =>
+                      Object.assign(document.createElement('igc-icon'), { name, collection }));
+                  document.body.append(...icons);
+                  await Promise.all(icons.map(icon => icon.updateComplete));
+                  return icons.map(icon => icon.shadowRoot.innerHTML.includes('probe-path')).join(', ');
+              }",
+            "/" + ApiPath);
+
+        Assert.That(result, Is.EqualTo("true, true"));
+    }
+
     // Opened outside the Blazor app, so nothing else loads the grid.
     [Test]
     public async Task ApiModule_ExportsOnlyItsApi_WithoutLoadingTheGrid()
@@ -177,6 +199,6 @@ public class ScriptParameterTests : BlazorPageTest<Program>
                   return `${Object.keys(api).sort().join(',')} ${gridLoaded} ${customElements.get('igc-grid-lite') !== undefined}`;
               }");
 
-        Assert.That(result, Is.EqualTo("html,registerScript,removeScript false false"));
+        Assert.That(result, Is.EqualTo("html,registerIcon,registerIconFromText,registerScript,removeScript,setIconRef false false"));
     }
 }

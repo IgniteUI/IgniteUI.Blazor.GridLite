@@ -267,6 +267,16 @@ registerScript('noSalarySort', (e) => {
 - Importing `api.js` does not load the grid. Its registry lives on `globalThis` and is shared with the `api.js` of other Ignite UI for Blazor packages that use it.
 - Script names select application code: keep them static, never bound from user input.
 
+### Icons
+
+`api.js` also exports `registerIcon`, `registerIconFromText` and `setIconRef` from Ignite UI Web Components. The icon registry is global, so they apply to every Ignite UI icon on the page, the grid's own included.
+
+```js
+import { registerIconFromText } from './_content/IgniteUI.Blazor.GridLite/api.js';
+
+registerIconFromText('star', '<svg viewBox="0 0 24 24">...</svg>', 'app');
+```
+
 ## Column Configuration Reference
 
 The `IgbGridLiteColumn` component supports the following properties:

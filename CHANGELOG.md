@@ -21,6 +21,8 @@ This release updates to `igniteui-grid-lite` version `0.12.0` ([see changelog](h
 
   The registry lives on `globalThis` under `Symbol.for('igniteui.blazor.scripts.v1')`, shared with the `api.js` of other Ignite UI for Blazor packages that use it.
 
+- Icons: `api.js` exports `registerIcon`, `registerIconFromText` and `setIconRef` from `igniteui-webcomponents`.
+
 ### Changed
 
 - The grid's script loads two more files from `_content/IgniteUI.Blazor.GridLite/js/`: `shared.js`, which it shares with `api.js`, and `floating-ui.dom.js`, loaded only when a popover cannot use CSS anchor positioning. The module path is unchanged.
