@@ -23,6 +23,10 @@ This release updates to `igniteui-grid-lite` version `0.12.0` ([see changelog](h
 
 - **BREAKING**: The `net8.0` and `net9.0` targets. .NET 8 and .NET 9 reached end of support on 2026-11-10. Apps on those versions can stay on 1.x.
 
+### Fixed
+
+- Changes to `IgbGridLiteColumn` parameters after the first render, such as `Hidden` or `Width`, did not reach the grid. [igniteui-grid-lite#95](https://github.com/IgniteUI/igniteui-grid-lite/issues/95)
+
 ## 1.0.0 - 2026-10-12
 
 📢 The first stable release: from here on, a breaking change to the public API comes with a major version.

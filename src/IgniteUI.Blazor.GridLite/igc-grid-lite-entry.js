@@ -1,6 +1,10 @@
 import { IgcGridLite } from 'igniteui-grid-lite';
 
-// Register the component
+// Grid first: a column upgraded before its grid never passes it later changes (igniteui-grid-lite#95).
+// TODO: Remove the define once grid-lite ships the fix.
+if (!customElements.get(IgcGridLite.tagName)) {
+  customElements.define(IgcGridLite.tagName, IgcGridLite);
+}
 IgcGridLite.register();
 
 export const blazor_igc_grid_lite = {
