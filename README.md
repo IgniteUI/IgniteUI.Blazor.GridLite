@@ -95,7 +95,7 @@ Add one theme to your `App.razor`, `_Layout.cshtml`, or main layout file. Each t
 
 ### JavaScript Module
 
-The JavaScript bundle is automatically included via `_content` static files - no manual registration is required.
+The JavaScript bundle is automatically included via `_content` static files - no manual registration is required. The optional `api.js` module registers functions for `*Script` parameters; see [Client scripts](#client-scripts).
 
 ### Service Registration
 
@@ -123,7 +123,7 @@ No service registration is required. The component uses standard Blazor JSIntero
 }
 ```
 
-> **Note:** The `Salary` column above uses `DataType.Number` for clarity. Cell templates are not available yet, so values that need custom formatting (currency, units) are best exposed pre-formatted from the data source, e.g. a string property.
+> **Note:** To format values such as currency or units, render the cells with a `CellTemplateScript`; see [Client scripts](#client-scripts).
 
 ## Advanced Configuration
 
@@ -226,6 +226,39 @@ Handle sorting and filtering events to persist user state, log analytics, or rea
 }
 ```
 
+### Client scripts
+
+`*Script` parameters take the name of a JavaScript function that the app registers through the package's `api.js` module. The function runs in the browser, with no call to .NET.
+
+```js
+// wwwroot/grid-scripts.js, loaded with <script type="module" src="grid-scripts.js"></script>
+import { registerScript, html } from './_content/IgniteUI.Blazor.GridLite/api.js';
+
+registerScript('salaryCell', ({ value }) => html`<strong>${value.toFixed(2)} €</strong>`);
+registerScript('salaryHeader', ({ column }) => html`<em>${column.header}</em>`);
+registerScript('byLength', (a, b) => a.length - b.length);
+```
+
+```razor
+<IgbGridLite Data="@employees">
+    <IgbGridLiteColumn Field="@nameof(Employee.Name)" Sortable SortComparerScript="byLength" />
+    <IgbGridLiteColumn Field="@nameof(Employee.Salary)" Header="Salary" DataType="GridLiteColumnDataType.Number"
+                       Sortable CellTemplateScript="salaryCell" HeaderTemplateScript="salaryHeader" />
+</IgbGridLite>
+```
+
+| Parameter              | On                  | The registered function                                                                          |
+| :--------------------- | :------------------ | :----------------------------------------------------------------------------------------------- |
+| `CellTemplateScript`   | `IgbGridLiteColumn` | Gets grid-lite's cell context (`value`, `column`, `row`, `parent`) and returns the cell content. |
+| `HeaderTemplateScript` | `IgbGridLiteColumn` | Gets grid-lite's header context (`column`, `parent`) and returns the header content.             |
+| `SortComparerScript`   | `IgbGridLiteColumn` | `(a, b) => number`, comparing two of the column's values.                                        |
+
+- A name registered after the grid renders applies when it registers. Changing or clearing a parameter updates the grid.
+- `registerScript(name, func, shouldCall = false)`: with `shouldCall`, `func` is called when a parameter resolves the name, and its return value is the script. `removeScript(name)` removes a name; grids keep functions they already applied.
+- `html` is lit-html's template tag, the same instance the grid renders with. Typings are at `_content/IgniteUI.Blazor.GridLite/api.d.ts`.
+- Importing `api.js` does not load the grid. Its registry lives on `globalThis` and is shared with the `api.js` of other Ignite UI for Blazor packages that use it.
+- Script names select application code: keep them static, never bound from user input.
+
 ## Column Configuration Reference
 
 The `IgbGridLiteColumn` component supports the following properties:
@@ -242,6 +275,9 @@ The `IgbGridLiteColumn` component supports the following properties:
 | `SortingCaseSensitive`   | `bool`                   | When `true`, sort comparisons are case-sensitive.                      |
 | `Filterable`             | `bool`                   | Enables filtering on the column.                                       |
 | `FilteringCaseSensitive` | `bool`                   | When `true`, filter comparisons are case-sensitive.                    |
+| `CellTemplateScript`     | `string`                 | Renders the cells; see [Client scripts](#client-scripts).              |
+| `HeaderTemplateScript`   | `string`                 | Renders the header; see [Client scripts](#client-scripts).             |
+| `SortComparerScript`     | `string`                 | Compares values when sorting; see [Client scripts](#client-scripts).   |
 
 ## Publishing with trimming
 

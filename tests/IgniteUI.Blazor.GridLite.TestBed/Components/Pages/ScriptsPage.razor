@@ -1,0 +1,37 @@
+@page "/scripts"
+@using IgniteUI.Blazor.GridLite.TestBed.Components.Models
+
+<h1>Script parameters</h1>
+
+@* testbed.* come from wwwroot/grid-scripts.js, foreign.* from wwwroot/foreign-store.js; testbed.lateCell is registered by the tests. *@
+<IgbGridLite TItem="NwindDataItem" Data="data" Sorting="OnSorting">
+    <IgbGridLiteColumn Field="@nameof(NwindDataItem.ProductID)"
+                       Header="ID"
+                       DataType="GridLiteColumnDataType.Number"
+                       HeaderTemplateScript="foreign.idHeader" />
+    <IgbGridLiteColumn Field="@nameof(NwindDataItem.ProductName)"
+                       Header="Product Name"
+                       Sortable
+                       CellTemplateScript="@productCell"
+                       SortComparerScript="testbed.byLength" />
+    <IgbGridLiteColumn Field="@nameof(NwindDataItem.UnitPrice)"
+                       DataType="GridLiteColumnDataType.Number"
+                       Sortable
+                       HeaderTemplateScript="testbed.priceHeader" />
+    <IgbGridLiteColumn Field="@nameof(NwindDataItem.UnitsInStock)"
+                       Header="Units In Stock"
+                       DataType="GridLiteColumnDataType.Number"
+                       CellTemplateScript="testbed.lateCell" />
+</IgbGridLite>
+
+<p id="sorting-log">@string.Join(", ", sortingLog)</p>
+
+<button id="clear-cell-template" @onclick="@(() => productCell = null)">Clear cell template</button>
+
+@code {
+    private readonly GridData data = new();
+    private readonly List<string> sortingLog = [];
+    private string? productCell = "testbed.productCell";
+
+    private void OnSorting(IgbGridLiteSortingEventArgs args) => sortingLog.Add(args.Expression.Key);
+}

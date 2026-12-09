@@ -1,4 +1,5 @@
 import { IgcGridLite } from 'igniteui-grid-lite';
+import { store } from './script-store.js';
 
 // Grid first: a column upgraded before its grid never passes it later changes (igniteui-grid-lite#95).
 // TODO: Remove the define once grid-lite ships the fix.
@@ -7,11 +8,51 @@ if (!customElements.get(IgcGridLite.tagName)) {
 }
 IgcGridLite.register();
 
+const columnTag = 'igc-grid-lite-column';
+
+// The IgbGridLiteColumn attributes that name a registered script, each with the column property it sets.
+const columnScripts = {
+  'data-cell-template-script': (column, script) => (column.cellTemplate = script),
+  'data-header-template-script': (column, script) => (column.headerTemplate = script),
+  'data-sort-comparer-script': (column, script) => (column.sortConfiguration = script && { comparer: script }),
+};
+
+// The registered function, or its return value when registered with shouldCall; undefined until the name registers.
+function resolveScript(name) {
+  const record = store.scripts.get(name);
+  if (!record) {
+    console.debug(
+      `[Ignite UI] script '${name}' is not registered yet; it applies once registerScript('${name}', ...) runs.`,
+    );
+    return undefined;
+  }
+  return record.shouldCall ? record.func() : record.func;
+}
+
+// [column, attribute] pairs for the script attributes a column has.
+const scriptAttributesOf = (column) =>
+  Object.keys(columnScripts)
+    .filter((attribute) => column.hasAttribute(attribute))
+    .map((attribute) => [column, attribute]);
+
+const columnsIn = (node) =>
+  node.nodeType !== Node.ELEMENT_NODE ? [] : node.matches(columnTag) ? [node] : [...node.querySelectorAll(columnTag)];
+
+// Sets the column property each attribute names; the column passes the change to its grid.
+function applyColumnScripts(changes) {
+  for (const [column, attribute] of changes) {
+    const name = column.getAttribute(attribute);
+    columnScripts[attribute](column, name ? resolveScript(name) : undefined);
+  }
+}
+
 export const blazor_igc_grid_lite = {
   grids: new Map(),
   dotNetRefs: new Map(),
   // An AbortController per grid; aborting it removes that grid's event listeners.
   listeners: new Map(),
+  // Per grid: the observer that applies its column scripts.
+  scriptStates: new Map(),
 
   renderGrid(dotNetObject, gridElement, options) {
     const config = JSON.parse(options);
@@ -19,6 +60,11 @@ export const blazor_igc_grid_lite = {
     if (!customElements.get('igc-grid-lite')) {
       IgcGridLite.register();
     }
+
+    this.grids.set(config.id, gridElement);
+    this.dotNetRefs.set(config.id, dotNetObject);
+    this.scriptStates.get(config.id)?.observer.disconnect();
+    this.scriptStates.set(config.id, { observer: this.observeColumns(gridElement) });
 
     gridElement.data = config.data;
 
@@ -42,9 +88,35 @@ export const blazor_igc_grid_lite = {
       gridElement.filterExpressions = config.filterExpressions;
     }
 
-    this.grids.set(config.id, gridElement);
-    this.dotNetRefs.set(config.id, dotNetObject);
     this.attachListeners(config.id, config.events);
+  },
+
+  // Applies the column scripts now and whenever a column or its script attribute changes.
+  observeColumns(gridElement) {
+    applyColumnScripts(columnsIn(gridElement).flatMap(scriptAttributesOf));
+
+    const observer = new MutationObserver((records) => {
+      const changes = records.flatMap((record) =>
+        record.type === 'attributes'
+          ? record.target.matches(columnTag)
+            ? [[record.target, record.attributeName]]
+            : []
+          : [...record.addedNodes].flatMap(columnsIn).flatMap(scriptAttributesOf),
+      );
+      applyColumnScripts(changes);
+    });
+    observer.observe(gridElement, { subtree: true, childList: true, attributeFilter: Object.keys(columnScripts) });
+    return observer;
+  },
+
+  // Re-applies whatever in each grid names the script.
+  scriptRegistered(name) {
+    for (const gridElement of this.grids.values()) {
+      const changes = columnsIn(gridElement)
+        .flatMap(scriptAttributesOf)
+        .filter(([column, attribute]) => column.getAttribute(attribute) === name);
+      applyColumnScripts(changes);
+    }
   },
 
   // Listens for the events that have a bound callback. A re-render or a changed binding calls this again
@@ -75,9 +147,6 @@ export const blazor_igc_grid_lite = {
         return { ...expression, condition: typeof condition === 'string' ? condition : condition?.name };
       });
 
-    // TODO: the sorting and filtering handlers cannot cancel: grid-lite reads dispatchEvent's result synchronously,
-    // so a preventDefault after the .NET call would come too late. Cancelling needs a client-side script parameter
-    // (the *Script pattern, e.g. IgbCombo.ItemTemplateScript) or a synchronous callback.
     if (events.hasSorting) {
       listen('sorting', 'JSSorting');
     }
@@ -180,6 +249,8 @@ export const blazor_igc_grid_lite = {
     if (grid) {
       this.listeners.get(id).abort();
       this.listeners.delete(id);
+      this.scriptStates.get(id).observer.disconnect();
+      this.scriptStates.delete(id);
       this.grids.delete(id);
       this.dotNetRefs.delete(id);
     }
@@ -196,3 +267,5 @@ export const blazor_igc_grid_lite = {
     return grid ? grid.totalItems : 0;
   },
 };
+
+store.events.addEventListener('registered', (e) => blazor_igc_grid_lite.scriptRegistered(e.detail));

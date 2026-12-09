@@ -3,17 +3,22 @@ import { resolve } from 'path';
 import { copyFileSync, mkdirSync, existsSync, renameSync, rmSync, writeFileSync } from 'fs';
 
 const projectDir = './src/IgniteUI.Blazor.GridLite';
-const outDir = `${projectDir}/wwwroot/js`;
+const outDir = `${projectDir}/wwwroot`;
 const emptyOutDir = true;
 const licenseManifest = 'THIRD-PARTY-LICENSES.md';
+// Served paths under _content/IgniteUI.Blazor.GridLite/; both are public, so they keep fixed names.
+const entryFiles = { api: 'api.js', 'blazor-igc-grid-lite': 'js/blazor-igc-grid-lite.js' };
 
 export default defineConfig(({ mode }) => {
   const isDev = mode === 'development';
   return {
     build: {
       lib: {
-        entry: resolve(import.meta.dirname, 'src/IgniteUI.Blazor.GridLite/igc-grid-lite-entry.js'),
-        fileName: 'blazor-igc-grid-lite',
+        entry: {
+          api: resolve(import.meta.dirname, 'src/IgniteUI.Blazor.GridLite/api.js'),
+          'blazor-igc-grid-lite': resolve(import.meta.dirname, 'src/IgniteUI.Blazor.GridLite/igc-grid-lite-entry.js'),
+        },
+        fileName: (_format, entryName) => entryFiles[entryName],
         formats: ['es'],
       },
       outDir,
@@ -24,7 +29,12 @@ export default defineConfig(({ mode }) => {
         external: [],
         output: {
           preserveModules: false,
-          codeSplitting: false,
+          // What api.js shares with the grid (lit-html, the script store) goes in one chunk, so importing api.js
+          // does not load the grid.
+          chunkFileNames: 'js/[name].js',
+          codeSplitting: {
+            groups: [{ name: 'shared', test: /[\\/](lit-html[\\/]lit-html|script-store)\.js$/ }],
+          },
           // Lib mode only honors minify at the output level.
           minify: !isDev,
           // Legal notices (@license, /*! …) stay inline in the bundle as well.
@@ -40,6 +50,15 @@ export default defineConfig(({ mode }) => {
         closeBundle() {
           // Rolldown emits only inside outDir; the manifest is not a web asset, so it moves next to the csproj.
           renameSync(`${outDir}/${licenseManifest}`, `${projectDir}/${licenseManifest}`);
+        },
+      },
+      {
+        name: 'copy-api-typings',
+        writeBundle() {
+          copyFileSync(
+            resolve(import.meta.dirname, `${projectDir}/api.d.ts`),
+            resolve(import.meta.dirname, `${outDir}/api.d.ts`),
+          );
         },
       },
       {

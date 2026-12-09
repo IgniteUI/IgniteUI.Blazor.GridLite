@@ -1,0 +1,139 @@
+using IgniteUI.Blazor.GridLite.IntegrationTests.Infrastructure;
+using Microsoft.Playwright;
+
+namespace IgniteUI.Blazor.GridLite.IntegrationTests;
+
+/// <summary>
+/// The <c>*Script</c> parameters on the TestBed's <c>/scripts</c> page. Its scripts come from the TestBed's
+/// <c>wwwroot/grid-scripts.js</c> (through <c>api.js</c>) and <c>wwwroot/foreign-store.js</c> (straight into the shared store).
+/// </summary>
+public class ScriptParameterTests : BlazorPageTest<Program>
+{
+    private const string ApiPath = "_content/IgniteUI.Blazor.GridLite/api.js";
+
+    private ILocator grid = null!;
+
+    private async Task OpenScriptsPageAsync()
+    {
+        await Page.GotoAsync(Host.ServerAddress + "scripts");
+        grid = Page.Locator("igc-grid-lite");
+        await Expect(grid.GetByText("Chang", new() { Exact = true })).ToBeVisibleAsync();
+    }
+
+    private Task<string> ProductNamesAsync()
+        => grid.EvaluateAsync<string>("grid => grid.dataView.slice(0, 4).map(row => row.ProductName).join(', ')");
+
+    private ILocator SortAction(string headerText)
+        => grid.Locator("igc-grid-lite-header", new() { HasText = headerText }).Locator("[part~='action']");
+
+    [Test]
+    public async Task CellTemplateScript_RendersCells()
+    {
+        await OpenScriptsPageAsync();
+
+        await Expect(grid.Locator(".product-cell", new() { HasText = "Chai" })).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task HeaderTemplateScript_RendersHeader()
+    {
+        await OpenScriptsPageAsync();
+
+        await Expect(grid.Locator(".price-header")).ToHaveTextAsync("Price (USD)");
+    }
+
+    [Test]
+    public async Task ClearingCellTemplateScript_RestoresDefaultCells()
+    {
+        await OpenScriptsPageAsync();
+        await Expect(grid.Locator(".product-cell").First).ToBeVisibleAsync();
+
+        await Page.Locator("#clear-cell-template").ClickAsync();
+
+        await Expect(grid.Locator(".product-cell")).ToHaveCountAsync(0);
+        await Expect(grid.GetByText("Chai", new() { Exact = true })).ToBeVisibleAsync();
+    }
+
+    // By name, Aniseed Syrup sorts first; by length, Chai does, and Chef Antons Gumbo Mix moves from fifth to fourth.
+    [Test]
+    public async Task SortComparerScript_OrdersByComparer()
+    {
+        await OpenScriptsPageAsync();
+
+        await SortAction("Product Name").ClickAsync();
+
+        await Expect(Page.Locator("#sorting-log")).ToHaveTextAsync("ProductName");
+        // The data pipeline is async, so the view is polled.
+        const string expected = "Chai, Chang, Aniseed Syrup, Chef Antons Gumbo Mix";
+        var names = await ProductNamesAsync();
+        for (var attempt = 0; attempt < 50 && names != expected; attempt++)
+        {
+            await Task.Delay(100);
+            names = await ProductNamesAsync();
+        }
+
+        Assert.That(names, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task CellTemplateScript_RegisteredLater_AppliesOnRegistration()
+    {
+        await OpenScriptsPageAsync();
+        await Expect(grid.Locator(".late-cell")).ToHaveCountAsync(0);
+
+        await Page.EvaluateAsync(
+            @"async path => {
+                  const { registerScript, html } = await import(path);
+                  registerScript('testbed.lateCell', ({ value }) => html`<span class=""late-cell"">${value}</span>`);
+              }",
+            "/" + ApiPath);
+
+        await Expect(grid.Locator(".late-cell", new() { HasText = "39" })).ToBeVisibleAsync();
+    }
+
+    // foreign-store.js registers foreign.idHeader as a factory (shouldCall) before GridLite's scripts load.
+    [Test]
+    public async Task ScriptInGlobalStore_FromAnotherPackage_IsUsedByGrid()
+    {
+        await OpenScriptsPageAsync();
+
+        await Expect(grid.GetByText("#ID", new() { Exact = true })).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task RegisterScript_WritesToGlobalStore_AndRaisesRegistered()
+    {
+        await OpenScriptsPageAsync();
+
+        var result = await Page.EvaluateAsync<string>(
+            @"async path => {
+                  const { registerScript } = await import(path);
+                  const store = globalThis[Symbol.for('igniteui.blazor.scripts.v1')];
+                  let registered;
+                  store.events.addEventListener('registered', e => registered = e.detail, { once: true });
+                  const func = () => 'shared';
+                  registerScript('testbed.shared', func);
+                  const record = store.scripts.get('testbed.shared');
+                  return `${record.func === func} ${record.shouldCall} ${registered}`;
+              }",
+            "/" + ApiPath);
+
+        Assert.That(result, Is.EqualTo("true false testbed.shared"));
+    }
+
+    // Opened outside the Blazor app, so nothing else loads the grid.
+    [Test]
+    public async Task ApiModule_ExportsOnlyItsApi_WithoutLoadingTheGrid()
+    {
+        await Page.GotoAsync(Host.ServerAddress + ApiPath);
+
+        var result = await Page.EvaluateAsync<string>(
+            @"async () => {
+                  const api = await import('./api.js');
+                  const gridLoaded = performance.getEntriesByType('resource').some(e => e.name.includes('blazor-igc-grid-lite'));
+                  return `${Object.keys(api).sort().join(',')} ${gridLoaded} ${customElements.get('igc-grid-lite') !== undefined}`;
+              }");
+
+        Assert.That(result, Is.EqualTo("html,registerScript,removeScript false false"));
+    }
+}
