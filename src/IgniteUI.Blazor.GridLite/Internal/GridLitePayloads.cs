@@ -42,8 +42,8 @@ internal sealed class GridLiteRenderConfig : GridLiteUpdateConfig
 }
 
 /// <summary>
-/// Which grid events have a bound callback; the client attaches listeners only for those. A record, so the
-/// grid can tell when a binding changed.
+/// Which grid events have a bound callback or script; the client attaches listeners only for those. A record, so
+/// the grid can tell when a binding changed.
 /// </summary>
 internal sealed record GridLiteEventFlags
 {
@@ -58,6 +58,18 @@ internal sealed record GridLiteEventFlags
 
     [JsonPropertyName("hasFiltered")]
     public bool HasFiltered { get; init; }
+
+    [JsonPropertyName("sortingScript")]
+    public string? SortingScript { get; init; }
+
+    [JsonPropertyName("sortedScript")]
+    public string? SortedScript { get; init; }
+
+    [JsonPropertyName("filteringScript")]
+    public string? FilteringScript { get; init; }
+
+    [JsonPropertyName("filteredScript")]
+    public string? FilteredScript { get; init; }
 }
 
 /// <summary>

@@ -4,7 +4,11 @@
 <h1>Script parameters</h1>
 
 @* testbed.* come from wwwroot/grid-scripts.js, foreign.* from wwwroot/foreign-store.js; testbed.lateCell is registered by the tests. *@
-<IgbGridLite TItem="NwindDataItem" Data="data" Sorting="OnSorting">
+<IgbGridLite TItem="NwindDataItem" Data="data"
+             SortingScript="testbed.cancelPriceSort" Sorting="OnSorting"
+             SortedScript="testbed.logEvent"
+             FilteringScript="testbed.cancelIdFilter" Filtering="OnFiltering"
+             FilteredScript="testbed.logEvent">
     <IgbGridLiteColumn Field="@nameof(NwindDataItem.ProductID)"
                        Header="ID"
                        DataType="GridLiteColumnDataType.Number"
@@ -25,13 +29,17 @@
 </IgbGridLite>
 
 <p id="sorting-log">@string.Join(", ", sortingLog)</p>
+<p id="filtering-log">@string.Join(", ", filteringLog)</p>
 
 <button id="clear-cell-template" @onclick="@(() => productCell = null)">Clear cell template</button>
 
 @code {
     private readonly GridData data = new();
     private readonly List<string> sortingLog = [];
+    private readonly List<string> filteringLog = [];
     private string? productCell = "testbed.productCell";
 
     private void OnSorting(IgbGridLiteSortingEventArgs args) => sortingLog.Add(args.Expression.Key);
+
+    private void OnFiltering(IgbGridLiteFilteringEventArgs args) => filteringLog.Add(args.Key);
 }

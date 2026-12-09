@@ -17,6 +17,7 @@ This release updates to `igniteui-grid-lite` version `0.12.0` ([see changelog](h
 - Client scripts: the `_content/IgniteUI.Blazor.GridLite/api.js` module exports `registerScript`, `removeScript` and lit-html's `html` tag (typings in `api.d.ts`). `*Script` parameters name a registered function:
   - `IgbGridLiteColumn.CellTemplateScript` and `HeaderTemplateScript` render cells and headers.
   - `IgbGridLiteColumn.SortComparerScript` sets a custom sort comparer.
+  - `IgbGridLite.SortingScript`, `SortedScript`, `FilteringScript` and `FilteredScript` handle the grid's events in the browser, before the event callbacks. `SortingScript` and `FilteringScript` can cancel or change the operation; the `Sorting` and `Filtering` callbacks are raised either way.
 
   The registry lives on `globalThis` under `Symbol.for('igniteui.blazor.scripts.v1')`, shared with the `api.js` of other Ignite UI for Blazor packages that use it.
 

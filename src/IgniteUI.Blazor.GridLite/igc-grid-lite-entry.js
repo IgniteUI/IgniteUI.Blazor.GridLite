@@ -46,12 +46,20 @@ function applyColumnScripts(changes) {
   }
 }
 
+// The grid events, each with the events property that names its script.
+const eventScripts = {
+  sorting: 'sortingScript',
+  sorted: 'sortedScript',
+  filtering: 'filteringScript',
+  filtered: 'filteredScript',
+};
+
 export const blazor_igc_grid_lite = {
   grids: new Map(),
   dotNetRefs: new Map(),
   // An AbortController per grid; aborting it removes that grid's event listeners.
   listeners: new Map(),
-  // Per grid: the observer that applies its column scripts.
+  // Per grid: its column observer and the last events from .NET, to re-apply when a script registers.
   scriptStates: new Map(),
 
   renderGrid(dotNetObject, gridElement, options) {
@@ -111,15 +119,20 @@ export const blazor_igc_grid_lite = {
 
   // Re-applies whatever in each grid names the script.
   scriptRegistered(name) {
-    for (const gridElement of this.grids.values()) {
+    for (const [id, gridElement] of this.grids) {
       const changes = columnsIn(gridElement)
         .flatMap(scriptAttributesOf)
         .filter(([column, attribute]) => column.getAttribute(attribute) === name);
       applyColumnScripts(changes);
+
+      const state = this.scriptStates.get(id);
+      if (Object.values(eventScripts).some((key) => state.events?.[key] === name)) {
+        this.attachListeners(id, state.events);
+      }
     }
   },
 
-  // Listens for the events that have a bound callback. A re-render or a changed binding calls this again
+  // Listens for the events that have a bound callback or script. A re-render or a changed binding calls this again
   // for the same grid, so its previous listeners go first.
   attachListeners(id, events) {
     const gridElement = this.grids.get(id);
@@ -128,6 +141,15 @@ export const blazor_igc_grid_lite = {
     this.listeners.get(id)?.abort();
     const controller = new AbortController();
     this.listeners.set(id, controller);
+    this.scriptStates.get(id).events = events;
+
+    // Scripts listen first and synchronously, so they can cancel the event or change its detail before .NET gets it.
+    for (const [type, key] of Object.entries(eventScripts)) {
+      const script = events[key] ? resolveScript(events[key]) : undefined;
+      if (script) {
+        gridElement.addEventListener(type, script, { signal: controller.signal });
+      }
+    }
 
     // The returned promise is left to the browser, so a failed .NET handler shows as an unhandled rejection.
     const listen = (type, method, transformDetail = (detail) => detail) => {

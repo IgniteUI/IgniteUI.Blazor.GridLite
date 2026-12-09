@@ -203,7 +203,7 @@ Handle sorting and filtering events to persist user state, log analytics, or rea
     private void HandleSorting(IgbGridLiteSortingEventArgs e)
     {
         // Raised as a sort starts in UI. A notification: can't cancel the sort,
-        // which may already be applied by the time this runs.
+        // which may already be applied by the time this runs. To cancel, use SortingScript.
     }
 
     private void HandleSorted(IgbGridLiteSortedEventArgs e)
@@ -215,7 +215,7 @@ Handle sorting and filtering events to persist user state, log analytics, or rea
     private void HandleFiltering(IgbGridLiteFilteringEventArgs e)
     {
         // Raised as a filter starts in UI. A notification: can't cancel the filter,
-        // which may already be applied by the time this runs.
+        // which may already be applied by the time this runs. To cancel, use FilteringScript.
     }
 
     private void HandleFiltered(IgbGridLiteFilteredEventArgs e)
@@ -237,23 +237,31 @@ import { registerScript, html } from './_content/IgniteUI.Blazor.GridLite/api.js
 registerScript('salaryCell', ({ value }) => html`<strong>${value.toFixed(2)} €</strong>`);
 registerScript('salaryHeader', ({ column }) => html`<em>${column.header}</em>`);
 registerScript('byLength', (a, b) => a.length - b.length);
+registerScript('noSalarySort', (e) => {
+  if (e.detail.key === 'Salary') e.preventDefault();
+});
 ```
 
 ```razor
-<IgbGridLite Data="@employees">
+<IgbGridLite Data="@employees" SortingScript="noSalarySort">
     <IgbGridLiteColumn Field="@nameof(Employee.Name)" Sortable SortComparerScript="byLength" />
     <IgbGridLiteColumn Field="@nameof(Employee.Salary)" Header="Salary" DataType="GridLiteColumnDataType.Number"
                        Sortable CellTemplateScript="salaryCell" HeaderTemplateScript="salaryHeader" />
 </IgbGridLite>
 ```
 
-| Parameter              | On                  | The registered function                                                                          |
-| :--------------------- | :------------------ | :----------------------------------------------------------------------------------------------- |
-| `CellTemplateScript`   | `IgbGridLiteColumn` | Gets grid-lite's cell context (`value`, `column`, `row`, `parent`) and returns the cell content. |
-| `HeaderTemplateScript` | `IgbGridLiteColumn` | Gets grid-lite's header context (`column`, `parent`) and returns the header content.             |
-| `SortComparerScript`   | `IgbGridLiteColumn` | `(a, b) => number`, comparing two of the column's values.                                        |
+| Parameter              | On                  | The registered function                                                                                                      |
+| :--------------------- | :------------------ | :--------------------------------------------------------------------------------------------------------------------------- |
+| `CellTemplateScript`   | `IgbGridLiteColumn` | Gets grid-lite's cell context (`value`, `column`, `row`, `parent`) and returns the cell content.                             |
+| `HeaderTemplateScript` | `IgbGridLiteColumn` | Gets grid-lite's header context (`column`, `parent`) and returns the header content.                                         |
+| `SortComparerScript`   | `IgbGridLiteColumn` | `(a, b) => number`, comparing two of the column's values.                                                                    |
+| `SortingScript`        | `IgbGridLite`       | Listens for the `sorting` event, before `Sorting`. `e.preventDefault()` cancels the sort; `Sorting` is still raised.         |
+| `FilteringScript`      | `IgbGridLite`       | Listens for the `filtering` event, before `Filtering`. `e.preventDefault()` cancels the filter; `Filtering` is still raised. |
+| `SortedScript`         | `IgbGridLite`       | Listens for the `sorted` event, before `Sorted`.                                                                             |
+| `FilteredScript`       | `IgbGridLite`       | Listens for the `filtered` event, before `Filtered`.                                                                         |
 
 - A name registered after the grid renders applies when it registers. Changing or clearing a parameter updates the grid.
+- `SortingScript` and `FilteringScript` can change the operation by changing `e.detail` in place.
 - `registerScript(name, func, shouldCall = false)`: with `shouldCall`, `func` is called when a parameter resolves the name, and its return value is the script. `removeScript(name)` removes a name; grids keep functions they already applied.
 - `html` is lit-html's template tag, the same instance the grid renders with. Typings are at `_content/IgniteUI.Blazor.GridLite/api.d.ts`.
 - Importing `api.js` does not load the grid. Its registry lives on `globalThis` and is shared with the `api.js` of other Ignite UI for Blazor packages that use it.

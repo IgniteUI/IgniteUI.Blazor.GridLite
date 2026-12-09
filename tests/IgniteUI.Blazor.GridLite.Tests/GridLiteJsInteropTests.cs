@@ -84,6 +84,37 @@ public class GridLiteJsInteropTests : GridLiteTestBase
     }
 
     [Fact]
+    public void InitialRender_PassesScriptNames()
+    {
+        RenderGrid(ps => ps
+            .Add(x => x.SortingScript, "onSorting")
+            .Add(x => x.SortedScript, "onSorted")
+            .Add(x => x.FilteringScript, "onFiltering")
+            .Add(x => x.FilteredScript, "onFiltered"));
+
+        var flags = ParseJsonArgument(GridApi.VerifyInvoke($"{Api}.renderGrid").Arguments[2]).GetProperty("events");
+
+        Assert.Equal("onSorting", flags.GetProperty("sortingScript").GetString());
+        Assert.Equal("onSorted", flags.GetProperty("sortedScript").GetString());
+        Assert.Equal("onFiltering", flags.GetProperty("filteringScript").GetString());
+        Assert.Equal("onFiltered", flags.GetProperty("filteredScript").GetString());
+        Assert.False(flags.GetProperty("hasSorting").GetBoolean());
+    }
+
+    [Fact]
+    public void InitialRender_OmitsUnsetScriptNames()
+    {
+        RenderGrid();
+
+        var flags = ParseJsonArgument(GridApi.VerifyInvoke($"{Api}.renderGrid").Arguments[2]).GetProperty("events");
+
+        foreach (var script in new[] { "sortingScript", "sortedScript", "filteringScript", "filteredScript" })
+        {
+            Assert.False(flags.TryGetProperty(script, out _), $"expected no '{script}'");
+        }
+    }
+
+    [Fact]
     public void InitialRender_FiresRenderedCallback()
     {
         var renderedCount = 0;
@@ -205,6 +236,45 @@ public class GridLiteJsInteropTests : GridLiteTestBase
             Assert.True(update.GetProperty("events").GetProperty("hasSorted").GetBoolean());
             Assert.False(update.GetProperty("events").GetProperty("hasSorting").GetBoolean());
         });
+    }
+
+    // Without it, a script set or changed after the first render never reaches the client's listeners.
+    [Fact]
+    public void ChangingScript_InvokesUpdateGrid_WithEventFlags()
+    {
+        var cut = RenderGrid();
+
+        cut.Render(ps => ps.Add(x => x.SortingScript, "onSorting"));
+
+        cut.WaitForAssertion(() =>
+        {
+            var update = ParseJsonArgument(GridApi.VerifyInvoke($"{Api}.updateGrid").Arguments[1]);
+            Assert.Equal("onSorting", update.GetProperty("events").GetProperty("sortingScript").GetString());
+        });
+    }
+
+    [Fact]
+    public void ClearingScript_InvokesUpdateGrid_WithoutIt()
+    {
+        var cut = RenderGrid(ps => ps.Add(x => x.FilteringScript, "onFiltering"));
+
+        cut.Render(ps => ps.Add(x => x.FilteringScript, null));
+
+        cut.WaitForAssertion(() =>
+        {
+            var update = ParseJsonArgument(GridApi.VerifyInvoke($"{Api}.updateGrid").Arguments[1]);
+            Assert.False(update.GetProperty("events").TryGetProperty("filteringScript", out _));
+        });
+    }
+
+    [Fact]
+    public void UnchangedScript_DoesNotInvokeUpdateGrid()
+    {
+        var cut = RenderGrid(ps => ps.Add(x => x.SortingScript, "onSorting"));
+
+        cut.Render(ps => ps.Add(x => x.SortingScript, "onSorting"));
+
+        GridApi.VerifyNotInvoke($"{Api}.updateGrid");
     }
 
     // Without it, an exception from the app's handler is swallowed and never reaches the browser console.

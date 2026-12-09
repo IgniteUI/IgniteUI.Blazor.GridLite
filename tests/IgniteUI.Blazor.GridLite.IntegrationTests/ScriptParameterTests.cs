@@ -54,6 +54,33 @@ public class ScriptParameterTests : BlazorPageTest<Program>
         await Expect(grid.GetByText("Chai", new() { Exact = true })).ToBeVisibleAsync();
     }
 
+    // The script cancels UnitPrice only; the .NET callback is raised for both.
+    [Test]
+    public async Task SortingScript_CancelsSort_AndDotNetCallbackStillRuns()
+    {
+        await OpenScriptsPageAsync();
+
+        await SortAction("Price (USD)").ClickAsync();
+        await SortAction("Product Name").ClickAsync();
+
+        await Expect(Page.Locator("#sorting-log")).ToHaveTextAsync("UnitPrice, ProductName");
+        var sortedKeys = await grid.EvaluateAsync<string>("grid => grid.sortingExpressions.map(e => e.key).join(', ')");
+        Assert.That(sortedKeys, Is.EqualTo("ProductName"));
+    }
+
+    [Test]
+    public async Task SortedScript_And_FilteredScript_HandleTheirEvents()
+    {
+        await OpenScriptsPageAsync();
+
+        await SortAction("Product Name").ClickAsync();
+        await Expect(Page.Locator("body")).ToHaveAttributeAsync("data-last-event", "sorted ProductName");
+
+        await grid.EvaluateAsync(
+            "grid => grid.dispatchEvent(new CustomEvent('filtered', { detail: { key: 'ProductID', state: [] } }))");
+        await Expect(Page.Locator("body")).ToHaveAttributeAsync("data-last-event", "filtered ProductID");
+    }
+
     // By name, Aniseed Syrup sorts first; by length, Chai does, and Chef Antons Gumbo Mix moves from fifth to fourth.
     [Test]
     public async Task SortComparerScript_OrdersByComparer()
@@ -73,6 +100,22 @@ public class ScriptParameterTests : BlazorPageTest<Program>
         }
 
         Assert.That(names, Is.EqualTo(expected));
+    }
+
+    // grid-lite raises filtering only from its filter row, so the event is dispatched in that shape.
+    [Test]
+    public async Task FilteringScript_CancelsFilter_AndDotNetCallbackStillRuns()
+    {
+        await OpenScriptsPageAsync();
+
+        var notCancelled = await grid.EvaluateAsync<string>(
+            @"grid => ['ProductID', 'ProductName'].map(key => grid.dispatchEvent(new CustomEvent('filtering', {
+                  cancelable: true,
+                  detail: { key, expressions: [{ key, condition: 'equals', searchTerm: 'x' }], type: 'add' }
+              }))).join(', ')");
+
+        Assert.That(notCancelled, Is.EqualTo("false, true"));
+        await Expect(Page.Locator("#filtering-log")).ToHaveTextAsync("ProductID, ProductName");
     }
 
     [Test]
