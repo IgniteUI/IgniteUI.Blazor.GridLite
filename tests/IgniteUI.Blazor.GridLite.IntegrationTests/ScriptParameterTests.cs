@@ -186,6 +186,26 @@ public class ScriptParameterTests : BlazorPageTest<Program>
         Assert.That(result, Is.EqualTo("true, true"));
     }
 
+    // igniteui-webcomponents announces the theme on window; every bundled copy of it listens there.
+    [Test]
+    public async Task ConfigureTheme_ThroughApi_AnnouncesTheThemePageWide()
+    {
+        await OpenScriptsPageAsync();
+
+        var result = await Page.EvaluateAsync<string>(
+            @"async path => {
+                  const { configureTheme } = await import(path);
+                  const seen = [];
+                  window.addEventListener('igc-change-theme', e => seen.push(`${e.detail.theme} ${e.detail.themeVariant}`));
+                  configureTheme('material', 'dark');
+                  configureTheme('fluent');
+                  return seen.join(', ');
+              }",
+            "/" + ApiPath);
+
+        Assert.That(result, Is.EqualTo("material dark, fluent light"));
+    }
+
     // Opened outside the Blazor app, so nothing else loads the grid.
     [Test]
     public async Task ApiModule_ExportsOnlyItsApi_WithoutLoadingTheGrid()
@@ -199,6 +219,6 @@ public class ScriptParameterTests : BlazorPageTest<Program>
                   return `${Object.keys(api).sort().join(',')} ${gridLoaded} ${customElements.get('igc-grid-lite') !== undefined}`;
               }");
 
-        Assert.That(result, Is.EqualTo("html,registerIcon,registerIconFromText,registerScript,removeScript,setIconRef false false"));
+        Assert.That(result, Is.EqualTo("configureTheme,html,registerIcon,registerIconFromText,registerScript,removeScript,setIconRef false false"));
     }
 }

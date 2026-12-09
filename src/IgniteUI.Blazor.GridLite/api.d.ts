@@ -41,3 +41,15 @@ export declare function registerIconFromText(
 
 /** Points an icon name at another registered icon, for every Ignite UI icon on the page. */
 export declare function setIconRef(name: string, collection: string, icon: IconMeta): void;
+
+/** Design system whose styles the components use. */
+export type Theme = 'material' | 'bootstrap' | 'indigo' | 'fluent';
+
+/** Color scheme of a theme. */
+export type ThemeVariant = 'light' | 'dark';
+
+/**
+ * Sets the theme and variant whose structural styles every Ignite UI component on the page uses.
+ * It does not swap the theme stylesheet, which holds the palette. `variant` defaults to `'light'`.
+ */
+export declare function configureTheme(theme: Theme, variant?: ThemeVariant): void;

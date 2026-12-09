@@ -22,6 +22,7 @@ This release updates to `igniteui-grid-lite` version `0.12.0` ([see changelog](h
   The registry lives on `globalThis` under `Symbol.for('igniteui.blazor.scripts.v1')`, shared with the `api.js` of other Ignite UI for Blazor packages that use it.
 
 - Icons: `api.js` exports `registerIcon`, `registerIconFromText` and `setIconRef` from `igniteui-webcomponents`.
+- Theme: `api.js` exports `configureTheme` from `igniteui-webcomponents`.
 
 ### Changed
 

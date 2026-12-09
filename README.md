@@ -277,6 +277,16 @@ import { registerIconFromText } from './_content/IgniteUI.Blazor.GridLite/api.js
 registerIconFromText('star', '<svg viewBox="0 0 24 24">...</svg>', 'app');
 ```
 
+### Theme
+
+`api.js` also exports `configureTheme` from Ignite UI Web Components. It sets the theme and variant whose structural styles every Ignite UI component on the page uses; call it when the app swaps the theme stylesheet at runtime.
+
+```js
+import { configureTheme } from './_content/IgniteUI.Blazor.GridLite/api.js';
+
+configureTheme('material', 'dark');
+```
+
 ## Column Configuration Reference
 
 The `IgbGridLiteColumn` component supports the following properties:

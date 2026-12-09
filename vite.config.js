@@ -29,12 +29,15 @@ export default defineConfig(({ mode }) => {
         external: [],
         output: {
           preserveModules: false,
-          // What api.js shares with the grid (lit-html, the script store, the icon registry, each with its
-          // dependencies) goes in one chunk, so importing api.js does not load the grid.
+          // What api.js shares with the grid (lit-html, the script store, the icon registry, the theme configuration,
+          // each with its dependencies) goes in one chunk, so importing api.js does not load the grid.
           chunkFileNames: 'js/[name].js',
           codeSplitting: {
             groups: [
-              { name: 'shared', test: /[\\/](lit-html[\\/]lit-html|script-store|icon[\\/]icon\.registry)\.js$/ },
+              {
+                name: 'shared',
+                test: /[\\/](lit-html[\\/]lit-html|script-store|icon[\\/]icon\.registry|theming[\\/]config)\.js$/,
+              },
             ],
           },
           // Lib mode only honors minify at the output level.
