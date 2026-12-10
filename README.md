@@ -261,8 +261,8 @@ registerScript('noSalarySort', (e) => {
 | `FilteredScript`       | `IgbGridLite`       | Listens for the `filtered` event, before `Filtered`.                                                                         |
 
 - A name registered after the grid renders applies when it registers. Changing or clearing a parameter updates the grid.
-- `SortingScript` and `FilteringScript` can change the operation by changing `e.detail` in place.
-- `registerScript(name, func, shouldCall = false)`: with `shouldCall`, `func` is called when a parameter resolves the name, and its return value is the script. `removeScript(name)` removes a name; grids keep functions they already applied.
+- `SortingScript` can change the sort by changing `e.detail` in place; `FilteringScript` can change the filter by changing the expressions in `e.detail.expressions`.
+- `registerScript(name, func, shouldCall = false)`: with `shouldCall`, `func` is called when a parameter resolves the name, and its return value is the script. `removeScript(name)` removes a name.
 - `html` is lit-html's template tag, the same instance the grid renders with. Typings are at `_content/IgniteUI.Blazor.GridLite/api.d.ts`.
 - Importing `api.js` does not load the grid. `IgniteUI.Blazor.Lite` has the same `api.js`; an app can import either one, depending on the packages it uses.
 - Script names select application code: keep them static, never bound from user input.

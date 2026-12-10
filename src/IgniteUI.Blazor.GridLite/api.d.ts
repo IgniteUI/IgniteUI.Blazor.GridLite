@@ -8,7 +8,7 @@ export declare const html: (strings: TemplateStringsArray, ...values: unknown[])
  */
 export declare function registerScript(name: string, func: Function, shouldCall?: boolean): void;
 
-/** Removes a registered name. Grids keep a function they already resolved. */
+/** Removes a registered name. */
 export declare function removeScript(name: string): void;
 
 /** Identifies a registered icon by its name and the collection it belongs to. */
