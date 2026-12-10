@@ -264,12 +264,12 @@ registerScript('noSalarySort', (e) => {
 - `SortingScript` and `FilteringScript` can change the operation by changing `e.detail` in place.
 - `registerScript(name, func, shouldCall = false)`: with `shouldCall`, `func` is called when a parameter resolves the name, and its return value is the script. `removeScript(name)` removes a name; grids keep functions they already applied.
 - `html` is lit-html's template tag, the same instance the grid renders with. Typings are at `_content/IgniteUI.Blazor.GridLite/api.d.ts`.
-- Importing `api.js` does not load the grid. Its registry lives on `globalThis` and is shared with the `api.js` of other Ignite UI for Blazor packages that use it.
+- Importing `api.js` does not load the grid. `IgniteUI.Blazor.Lite` has the same `api.js`; an app can import either one, depending on the packages it uses.
 - Script names select application code: keep them static, never bound from user input.
 
 ### Icons
 
-`api.js` also exports `registerIcon`, `registerIconFromText` and `setIconRef` from Ignite UI Web Components. The icon registry is global, so they apply to every Ignite UI icon on the page, the grid's own included.
+`api.js` also exports `registerIcon`, `registerIconFromText` and `setIconRef` from Ignite UI Web Components. They apply to every Ignite UI icon on the page, the grid's own included.
 
 ```js
 import { registerIconFromText } from './_content/IgniteUI.Blazor.GridLite/api.js';

@@ -19,14 +19,13 @@ This release updates to `igniteui-grid-lite` version `0.12.0` ([see changelog](h
   - `IgbGridLiteColumn.SortComparerScript` sets a custom sort comparer.
   - `IgbGridLite.SortingScript`, `SortedScript`, `FilteringScript` and `FilteredScript` handle the grid's events in the browser, before the event callbacks. `SortingScript` and `FilteringScript` can cancel or change the operation; the `Sorting` and `Filtering` callbacks are raised either way.
 
-  The registry lives on `globalThis` under `Symbol.for('igniteui.blazor.scripts.v1')`, shared with the `api.js` of other Ignite UI for Blazor packages that use it.
+  `IgniteUI.Blazor.Lite` has the same `api.js`; an app can import either one, depending on the packages it uses.
 
 - Icons: `api.js` exports `registerIcon`, `registerIconFromText` and `setIconRef` from `igniteui-webcomponents`.
 - Theme: `api.js` exports `configureTheme` from `igniteui-webcomponents`.
 
 ### Changed
 
-- The grid's script loads two more files from `_content/IgniteUI.Blazor.GridLite/js/`: `shared.js`, which it shares with `api.js`, and `floating-ui.dom.js`, loaded only when a popover cannot use CSS anchor positioning. The module path is unchanged.
 - `igniteui-webcomponents` dependency is updated to 7.5.0. The grid's surface color now comes from `--ig-surface-base` instead of `--ig-surface-500`. A `:root` override of `--ig-surface-500` still works through the bundled themes; an override scoped to the grid or a container should move to `--ig-surface-base`.
 
 ### Removed
