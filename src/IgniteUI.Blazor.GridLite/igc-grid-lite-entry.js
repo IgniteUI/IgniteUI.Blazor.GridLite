@@ -89,7 +89,13 @@ export const blazor_igc_grid_lite = {
     }
 
     if (config.sortingExpressions) {
-      gridElement.sortingExpressions = config.sortingExpressions;
+      // grid-lite 0.12.0 fills in the initial expressions' comparers before the column scripts reach it.
+      // TODO: Remove the comparers once grid-lite reads an expression's comparer from its column when it sorts.
+      const columns = columnsIn(gridElement);
+      gridElement.sortingExpressions = config.sortingExpressions.map((expression) => ({
+        ...expression,
+        comparer: columns.find((column) => column.field === expression.key)?.sortConfiguration?.comparer,
+      }));
     }
 
     if (config.filterExpressions) {

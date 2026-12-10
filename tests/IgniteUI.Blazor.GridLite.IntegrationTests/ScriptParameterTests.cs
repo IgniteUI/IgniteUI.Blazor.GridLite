@@ -13,15 +13,28 @@ public class ScriptParameterTests : BlazorPageTest<Program>
 
     private ILocator grid = null!;
 
-    private async Task OpenScriptsPageAsync()
+    private async Task OpenScriptsPageAsync(string page = "scripts")
     {
-        await Page.GotoAsync(Host.ServerAddress + "scripts");
+        await Page.GotoAsync(Host.ServerAddress + page);
         grid = Page.Locator("igc-grid-lite");
         await Expect(grid.GetByText("Chang", new() { Exact = true })).ToBeVisibleAsync();
     }
 
     private Task<string> ProductNamesAsync()
         => grid.EvaluateAsync<string>("grid => grid.dataView.slice(0, 4).map(row => row.ProductName).join(', ')");
+
+    // The data pipeline is async, so the view is polled.
+    private async Task AssertProductNamesAsync(string expected)
+    {
+        var names = await ProductNamesAsync();
+        for (var attempt = 0; attempt < 50 && names != expected; attempt++)
+        {
+            await Task.Delay(100);
+            names = await ProductNamesAsync();
+        }
+
+        Assert.That(names, Is.EqualTo(expected));
+    }
 
     private ILocator SortAction(string headerText)
         => grid.Locator("igc-grid-lite-header", new() { HasText = headerText }).Locator("[part~='action']");
@@ -90,16 +103,15 @@ public class ScriptParameterTests : BlazorPageTest<Program>
         await SortAction("Product Name").ClickAsync();
 
         await Expect(Page.Locator("#sorting-log")).ToHaveTextAsync("ProductName");
-        // The data pipeline is async, so the view is polled.
-        const string expected = "Chai, Chang, Aniseed Syrup, Chef Antons Gumbo Mix";
-        var names = await ProductNamesAsync();
-        for (var attempt = 0; attempt < 50 && names != expected; attempt++)
-        {
-            await Task.Delay(100);
-            names = await ProductNamesAsync();
-        }
+        await AssertProductNamesAsync("Chai, Chang, Aniseed Syrup, Chef Antons Gumbo Mix");
+    }
 
-        Assert.That(names, Is.EqualTo(expected));
+    [Test]
+    public async Task SortComparerScript_OrdersTheInitialSort()
+    {
+        await OpenScriptsPageAsync("scripts-sorted");
+
+        await AssertProductNamesAsync("Chai, Chang, Aniseed Syrup, Chef Antons Gumbo Mix");
     }
 
     // grid-lite raises filtering only from its filter row, so the event is dispatched in that shape.
