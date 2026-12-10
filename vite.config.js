@@ -6,7 +6,7 @@ const projectDir = './src/IgniteUI.Blazor.GridLite';
 const outDir = `${projectDir}/wwwroot`;
 const emptyOutDir = true;
 const licenseManifest = 'THIRD-PARTY-LICENSES.md';
-// Served paths under _content/IgniteUI.Blazor.GridLite/; both are public, so they keep fixed names.
+// Fixed names under _content/IgniteUI.Blazor.GridLite/: apps import api.js; JSLoader.cs loads the grid module by path.
 const entryFiles = { api: 'api.js', 'blazor-igc-grid-lite': 'js/blazor-igc-grid-lite.js' };
 
 export default defineConfig(({ mode }) => {
