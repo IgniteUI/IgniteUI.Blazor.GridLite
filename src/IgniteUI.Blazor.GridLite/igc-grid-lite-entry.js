@@ -29,14 +29,20 @@ function resolveScript(name) {
   return record.shouldCall ? record.func() : record.func;
 }
 
-// [column, attribute] pairs for the script attributes a column has.
-const scriptAttributesOf = (column) =>
-  Object.keys(columnScripts)
-    .filter((attribute) => column.hasAttribute(attribute))
-    .map((attribute) => [column, attribute]);
+const columnsIn = (node) => {
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return [];
+  }
+  return node.matches(columnTag) ? [node] : [...node.querySelectorAll(columnTag)];
+};
 
-const columnsIn = (node) =>
-  node.nodeType !== Node.ELEMENT_NODE ? [] : node.matches(columnTag) ? [node] : [...node.querySelectorAll(columnTag)];
+// [column, attribute] pairs for the script attributes of the columns in a node.
+const scriptAttributesIn = (node) =>
+  columnsIn(node).flatMap((column) =>
+    Object.keys(columnScripts)
+      .filter((attribute) => column.hasAttribute(attribute))
+      .map((attribute) => [column, attribute]),
+  );
 
 // Sets the column property each attribute names; the column passes the change to its grid.
 function applyColumnScripts(changes) {
@@ -107,17 +113,16 @@ export const blazor_igc_grid_lite = {
 
   // Applies the column scripts now and whenever a column or its script attribute changes.
   observeColumns(gridElement) {
-    applyColumnScripts(columnsIn(gridElement).flatMap(scriptAttributesOf));
+    applyColumnScripts(scriptAttributesIn(gridElement));
 
     const observer = new MutationObserver((records) => {
-      const changes = records.flatMap((record) =>
-        record.type === 'attributes'
-          ? record.target.matches(columnTag)
-            ? [[record.target, record.attributeName]]
-            : []
-          : [...record.addedNodes].flatMap(columnsIn).flatMap(scriptAttributesOf),
-      );
-      applyColumnScripts(changes);
+      for (const record of records) {
+        if (record.type === 'childList') {
+          applyColumnScripts([...record.addedNodes].flatMap(scriptAttributesIn));
+        } else if (record.target.matches(columnTag)) {
+          applyColumnScripts([[record.target, record.attributeName]]);
+        }
+      }
     });
     observer.observe(gridElement, { subtree: true, childList: true, attributeFilter: Object.keys(columnScripts) });
     return observer;
@@ -126,10 +131,9 @@ export const blazor_igc_grid_lite = {
   // Re-applies whatever in each grid names the script.
   scriptRegistered(name) {
     for (const [id, gridElement] of this.grids) {
-      const changes = columnsIn(gridElement)
-        .flatMap(scriptAttributesOf)
-        .filter(([column, attribute]) => column.getAttribute(attribute) === name);
-      applyColumnScripts(changes);
+      applyColumnScripts(
+        scriptAttributesIn(gridElement).filter(([column, attribute]) => column.getAttribute(attribute) === name),
+      );
 
       const state = this.scriptStates.get(id);
       if (Object.values(eventScripts).some((key) => state.events?.[key] === name)) {

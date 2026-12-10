@@ -29,7 +29,7 @@ internal class GridLiteUpdateConfig
     public IEnumerable<IgbGridLiteFilterExpression>? FilterExpressions { get; set; }
 
     [JsonPropertyName("events")]
-    public GridLiteEventFlags? Events { get; set; }
+    public GridLiteEventBindings? Events { get; set; }
 }
 
 /// <summary>
@@ -45,7 +45,7 @@ internal sealed class GridLiteRenderConfig : GridLiteUpdateConfig
 /// Which grid events have a bound callback or script; the client attaches listeners only for those. A record, so
 /// the grid can tell when a binding changed.
 /// </summary>
-internal sealed record GridLiteEventFlags
+internal sealed record GridLiteEventBindings
 {
     [JsonPropertyName("hasSorting")]
     public bool HasSorting { get; init; }

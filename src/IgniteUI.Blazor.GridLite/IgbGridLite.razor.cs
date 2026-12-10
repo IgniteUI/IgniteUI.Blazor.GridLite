@@ -151,7 +151,7 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
     private IJSObjectReference? blazorIgbGridLite;
     private JSHandler<TItem>? jsHandler;
     private readonly string gridId = Guid.NewGuid().ToString("N");
-    private GridLiteEventFlags? sentEvents;
+    private GridLiteEventBindings? sentEvents;
     private bool disposed;
 
     // True once the grid has rendered on the client; false if the first render fails or disposal comes first.
@@ -236,7 +236,7 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
         await base.SetParametersAsync(parameters);
 
         // The client listens only for bound callbacks and scripts, so changing one re-attaches its listeners.
-        var events = CreateEventFlags();
+        var events = CreateEventBindings();
         if (jsHandler is not null && events != sentEvents)
         {
             sentEvents = events;
@@ -261,7 +261,7 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (disposed)
             return;
 
-        sentEvents = CreateEventFlags();
+        sentEvents = CreateEventBindings();
 
         // TODO: expose the web component's dataPipelineConfiguration (remote sort/filter hooks). Its hooks are
         // client-side callbacks, so they need a JS-to-.NET round trip and/or a value serialized here.
@@ -287,7 +287,7 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
         }
     }
 
-    private GridLiteEventFlags CreateEventFlags() => new()
+    private GridLiteEventBindings CreateEventBindings() => new()
     {
         HasSorting = Sorting.HasDelegate,
         HasSorted = Sorted.HasDelegate,
