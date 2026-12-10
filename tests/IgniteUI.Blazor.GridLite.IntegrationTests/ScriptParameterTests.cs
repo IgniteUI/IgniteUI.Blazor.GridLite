@@ -185,17 +185,21 @@ public class ScriptParameterTests : BlazorPageTest<Program>
         var result = await Page.EvaluateAsync<string>(
             @"async path => {
                   const { registerIconFromText, setIconRef } = await import(path);
-                  registerIconFromText('probe', '<svg viewBox=""0 0 24 24""><path id=""probe-path"" d=""M0 0h24v24H0z""/></svg>', 'testbed');
-                  setIconRef('probe-alias', 'default', { name: 'probe', collection: 'testbed' });
+                  // Not awaited: both register synchronously and return a Promise, as Lite's api.js does.
+                  const returned = [
+                      registerIconFromText('probe', '<svg viewBox=""0 0 24 24""><path id=""probe-path"" d=""M0 0h24v24H0z""/></svg>', 'testbed'),
+                      setIconRef('probe-alias', 'default', { name: 'probe', collection: 'testbed' }),
+                  ];
                   const icons = [['probe', 'testbed'], ['probe-alias', 'default']].map(([name, collection]) =>
                       Object.assign(document.createElement('igc-icon'), { name, collection }));
                   document.body.append(...icons);
                   await Promise.all(icons.map(icon => icon.updateComplete));
-                  return icons.map(icon => icon.shadowRoot.innerHTML.includes('probe-path')).join(', ');
+                  const rendered = icons.map(icon => icon.shadowRoot.innerHTML.includes('probe-path'));
+                  return [...rendered, returned.every(value => value instanceof Promise)].join(', ');
               }",
             "/" + ApiPath);
 
-        Assert.That(result, Is.EqualTo("true, true"));
+        Assert.That(result, Is.EqualTo("true, true, true"));
     }
 
     // igniteui-webcomponents announces the theme on window; every bundled copy of it listens there.

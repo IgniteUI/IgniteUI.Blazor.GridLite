@@ -32,15 +32,15 @@ export declare function registerIcon(
   collectionOrOptions?: string | RegisterIconOptions,
 ): Promise<void>;
 
-/** Registers an icon from SVG text, for every Ignite UI icon on the page. */
+/** Registers an icon from SVG text, for every Ignite UI icon on the page. Resolves once it is registered. */
 export declare function registerIconFromText(
   name: string,
   iconText: string,
   collectionOrOptions?: string | RegisterIconOptions,
-): void;
+): Promise<void>;
 
-/** Points an icon name at another registered icon, for every Ignite UI icon on the page. */
-export declare function setIconRef(name: string, collection: string, icon: IconMeta): void;
+/** Points an icon name at another registered icon, for every Ignite UI icon on the page. Resolves once it is set. */
+export declare function setIconRef(name: string, collection: string, icon: IconMeta): Promise<void>;
 
 /** Design system whose styles the components use. */
 export type Theme = 'material' | 'bootstrap' | 'indigo' | 'fluent';
