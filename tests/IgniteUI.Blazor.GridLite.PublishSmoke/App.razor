@@ -9,6 +9,12 @@
     <IgbGridLiteColumn Field="Detail.Code" Header="Code" />
 </IgbGridLite>
 
+@* Columnar path: a flat item type goes through the [JSImport] call instead of JSON, as does SmokeItem above. *@
+<IgbGridLite TItem="SmokeRow" Data="rows" AutoGenerate="true" class="flat-grid" />
+
+@* JSON fallback: a type the columnar path cannot encode. *@
+<IgbGridLite TItem="SmokeKeyed" Data="keyed" AutoGenerate="true" class="json-grid" />
+
 @* Filter value path: a numeric SearchTerm is written by its runtime type through the library's
    reflection-based serializer. *@
 <button id="filter-button" @onclick="FilterByPriceAsync">Price greater than 10</button>
@@ -29,7 +35,17 @@
         new() { Name = "Gamma", Price = 20, Detail = new() { Code = "C-3" } },
     ];
 
+    private readonly List<SmokeRow> rows =
+    [
+        new() { Name = "Delta", Price = 5, Stock = 3, Active = true, Added = new DateTime(2026, 1, 15), Level = SmokeLevel.High, Tags = ["new", "sale"],
+            Skills = [new() { Name = "C#", Level = 3 }, null], Counts = new() { ["a"] = 1, ["b"] = 2 } },
+        new() { Name = "Ünïcode 😀", Price = 12.5, Active = false, Added = new DateTime(2026, 1, 15, 10, 30, 0, 500), Level = SmokeLevel.Low },
+    ];
+
+    private readonly List<SmokeKeyed> keyed = [new() { Name = "Keyed", Key = new Guid("0f8fad5b-d9cb-469f-a165-70867728950e"), Level = SmokeLevel.High }];
+
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(SmokeDetail))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(SmokeSkill))]
     protected override void OnInitialized() => base.OnInitialized();
 
     private Task FilterByPriceAsync() => grid.FilterAsync(new IgbGridLiteFilterExpression

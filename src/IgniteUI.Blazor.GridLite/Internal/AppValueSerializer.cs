@@ -19,6 +19,9 @@ internal static class AppValueSerializer
 
     public static JsonTypeInfo GetValueTypeInfo(object value) => Options.GetTypeInfo(value.GetType());
 
+    /// <summary>The contract a <c>Data</c> item type (or a type nested in it) is written with; <see cref="ColumnarSchema"/> builds its columns from it.</summary>
+    public static JsonTypeInfo GetTypeInfo(Type type) => Options.GetTypeInfo(type);
+
     [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode",
         Justification = "The grid's DynamicallyAccessedMembers(PublicProperties) annotation on TItem keeps the "
             + "item type's public properties in trimmed apps, and filter search terms of built-in types need no "

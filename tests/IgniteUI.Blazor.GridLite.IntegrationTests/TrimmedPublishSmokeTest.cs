@@ -65,11 +65,23 @@ public class TrimmedPublishSmokeTest(string tfm) : BrowserTest
             }
         };
 
+        // Records rows that arrive through JSON (the renderGrid/updateGrid config's data).
+        await page.AddInitScriptAsync(@"
+            window.jsonRows = [];
+            const parse = JSON.parse;
+            JSON.parse = function (...args) {
+                const value = parse.apply(this, args);
+                if (Array.isArray(value?.data)) window.jsonRows.push(...value.data);
+                return value;
+            };");
+
         await page.GotoAsync("/", new() { WaitUntil = WaitUntilState.NetworkIdle });
-        grid = page.Locator("igc-grid-lite");
+        grid = page.Locator("igc-grid-lite:not(.flat-grid, .json-grid)");
         // The rows land through interop after the element upgrades.
         await page.WaitForFunctionAsync("() => document.querySelector('igc-grid-lite')?.dataView?.length === 3",
             null, new() { Timeout = 30000 });
+        await page.WaitForFunctionAsync("() => document.querySelector('.flat-grid')?.data?.length === 2");
+        await page.WaitForFunctionAsync("() => document.querySelector('.json-grid')?.data?.length === 1");
     }
 
     [TearDown]
@@ -92,6 +104,42 @@ public class TrimmedPublishSmokeTest(string tfm) : BrowserTest
         await Expect(grid.GetByText("Beta", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(grid.GetByText("12.5", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(grid.GetByText("B-2", new() { Exact = true })).ToBeVisibleAsync();
+    }
+
+    /// <summary>
+    /// Item types of supported properties go as columns, not JSON, and arrive as the rows JSON would give: a null key
+    /// left out, dates as System.Text.Json's text, enums as numbers, nested objects, collections and JSON text rebuilt.
+    /// </summary>
+    [Test]
+    public async Task SupportedTypes_ArriveAsColumns_WithJsonRows()
+    {
+        var flat = await page.EvaluateAsync<string>("() => JSON.stringify(document.querySelector('.flat-grid').data)");
+        var nested = await grid.EvaluateAsync<string>("grid => JSON.stringify(grid.data[1])");
+        var viaJson = await page.EvaluateAsync<bool>("() => window.jsonRows.some(row => 'Added' in row || 'Detail' in row)");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(flat, Is.EqualTo(
+                "[{\"Name\":\"Delta\",\"Price\":5,\"Stock\":3,\"Active\":true,\"Added\":\"2026-01-15T00:00:00\",\"Level\":5,\"Tags\":[\"new\",\"sale\"],"
+                + "\"Skills\":[{\"Name\":\"C#\",\"Level\":3},null],\"Counts\":{\"a\":1,\"b\":2}},"
+                + "{\"Name\":\"Ünïcode 😀\",\"Price\":12.5,\"Active\":false,\"Added\":\"2026-01-15T10:30:00.5\",\"Level\":0}]"));
+            Assert.That(nested, Is.EqualTo("{\"Name\":\"Beta\",\"Price\":12.5,\"Detail\":{\"Code\":\"B-2\"}}"));
+            Assert.That(viaJson, Is.False, "Rows went through JSON instead of the columnar call.");
+        });
+    }
+
+    /// <summary>A type the columnar path cannot encode still arrives through JSON.</summary>
+    [Test]
+    public async Task UnsupportedType_ArrivesAsJson()
+    {
+        var rows = await page.EvaluateAsync<string>("() => JSON.stringify(document.querySelector('.json-grid').data)");
+        var viaJson = await page.EvaluateAsync<bool>("() => window.jsonRows.some(row => 'Key' in row)");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows, Is.EqualTo("[{\"Name\":\"Keyed\",\"Key\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"Level\":\"High\"}]"));
+            Assert.That(viaJson, Is.True, "The rows did not go through JSON.");
+        });
     }
 
     /// <summary>
