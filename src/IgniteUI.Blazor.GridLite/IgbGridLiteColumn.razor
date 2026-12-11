@@ -10,5 +10,8 @@
     sortable="@(Sortable ? "true" : null)"
     sorting-case-sensitive="@(SortingCaseSensitive == true ? "true" : null)"
     filterable="@(Filterable ? "true" : null)"
-    filtering-case-sensitive="@(FilteringCaseSensitive == true ? "true" : null)">
+    filtering-case-sensitive="@(FilteringCaseSensitive == true ? "true" : null)"
+    data-cell-template-script="@CellTemplateScript"
+    data-header-template-script="@HeaderTemplateScript"
+    data-sort-comparer-script="@SortComparerScript">
 </igc-grid-lite-column>

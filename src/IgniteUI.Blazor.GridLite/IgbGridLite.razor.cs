@@ -78,11 +78,33 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
     public EventCallback<IgbGridLiteSortingEventArgs> Sorting { get; set; }
 
     /// <summary>
+    /// The name of a client-side function, registered with <c>registerScript</c> from
+    /// <c>_content/IgniteUI.Blazor.GridLite/api.js</c>, that handles the grid's <c>sorting</c> event.
+    /// </summary>
+    /// <remarks>
+    /// Runs synchronously with the event, before <see cref="Sorting"/>: <c>event.preventDefault()</c> cancels the
+    /// sort, and changes to <c>event.detail</c> (the sort expression) apply to the sort.
+    /// A name registered later applies when it registers.
+    /// </remarks>
+    [Parameter]
+    public string? SortingScript { get; set; }
+
+    /// <summary>
     /// Fires when a sort operation initiated through the UI has completed.
     /// Returns the sort expression used for the operation.
     /// </summary>
     [Parameter]
     public EventCallback<IgbGridLiteSortedEventArgs> Sorted { get; set; }
+
+    /// <summary>
+    /// The name of a client-side function, registered with <c>registerScript</c> from
+    /// <c>_content/IgniteUI.Blazor.GridLite/api.js</c>, that handles the grid's <c>sorted</c> event.
+    /// </summary>
+    /// <remarks>
+    /// Runs before <see cref="Sorted"/>. A name registered later applies when it registers.
+    /// </remarks>
+    [Parameter]
+    public string? SortedScript { get; set; }
 
     /// <summary>
     /// Fires when filtering is initiated through the UI.
@@ -91,11 +113,33 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
     public EventCallback<IgbGridLiteFilteringEventArgs> Filtering { get; set; }
 
     /// <summary>
+    /// The name of a client-side function, registered with <c>registerScript</c> from
+    /// <c>_content/IgniteUI.Blazor.GridLite/api.js</c>, that handles the grid's <c>filtering</c> event.
+    /// </summary>
+    /// <remarks>
+    /// Runs synchronously with the event, before <see cref="Filtering"/>: <c>event.preventDefault()</c> cancels the
+    /// filter, and changes to the expressions in <c>event.detail.expressions</c> apply to the filter.
+    /// A name registered later applies when it registers.
+    /// </remarks>
+    [Parameter]
+    public string? FilteringScript { get; set; }
+
+    /// <summary>
     /// Fires when a filter operation initiated through the UI has completed.
     /// Returns the filter state for the affected column.
     /// </summary>
     [Parameter]
     public EventCallback<IgbGridLiteFilteredEventArgs> Filtered { get; set; }
+
+    /// <summary>
+    /// The name of a client-side function, registered with <c>registerScript</c> from
+    /// <c>_content/IgniteUI.Blazor.GridLite/api.js</c>, that handles the grid's <c>filtered</c> event.
+    /// </summary>
+    /// <remarks>
+    /// Runs before <see cref="Filtered"/>. A name registered later applies when it registers.
+    /// </remarks>
+    [Parameter]
+    public string? FilteredScript { get; set; }
 
     /// <summary>
     /// Fires once, when the grid has rendered on the client for the first time.
@@ -107,7 +151,7 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
     private IJSObjectReference? blazorIgbGridLite;
     private JSHandler<TItem>? jsHandler;
     private readonly string gridId = Guid.NewGuid().ToString("N");
-    private GridLiteEventFlags? sentEvents;
+    private GridLiteEventBindings? sentEvents;
     private bool disposed;
 
     // True once the grid has rendered on the client; false if the first render fails or disposal comes first.
@@ -191,8 +235,8 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         await base.SetParametersAsync(parameters);
 
-        // The client listens only for bound callbacks, so binding or unbinding one re-attaches its listeners.
-        var events = CreateEventFlags();
+        // The client listens only for bound callbacks and scripts, so changing one re-attaches its listeners.
+        var events = CreateEventBindings();
         if (jsHandler is not null && events != sentEvents)
         {
             sentEvents = events;
@@ -217,7 +261,7 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (disposed)
             return;
 
-        sentEvents = CreateEventFlags();
+        sentEvents = CreateEventBindings();
 
         // TODO: expose the web component's dataPipelineConfiguration (remote sort/filter hooks). Its hooks are
         // client-side callbacks, so they need a JS-to-.NET round trip and/or a value serialized here.
@@ -243,12 +287,16 @@ public partial class IgbGridLite<[DynamicallyAccessedMembers(DynamicallyAccessed
         }
     }
 
-    private GridLiteEventFlags CreateEventFlags() => new()
+    private GridLiteEventBindings CreateEventBindings() => new()
     {
         HasSorting = Sorting.HasDelegate,
         HasSorted = Sorted.HasDelegate,
         HasFiltering = Filtering.HasDelegate,
         HasFiltered = Filtered.HasDelegate,
+        SortingScript = SortingScript,
+        SortedScript = SortedScript,
+        FilteringScript = FilteringScript,
+        FilteredScript = FilteredScript,
     };
 
     private static GridLiteDataPayload CreateDataPayload(IEnumerable<TItem>? data)

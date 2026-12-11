@@ -63,6 +63,20 @@ public class GridLiteTests : BlazorPageTest<Program>
         await Expect(Page.Locator("#filtered-count")).ToHaveTextAsync("1");
     }
 
+    // The columns are in the page before the grid's script loads, the order that broke their updates in igniteui-grid-lite#95.
+    [Test]
+    public async Task ColumnParameterChangedAfterRender_ReachesGrid()
+    {
+        await Page.GotoAsync(Host.ServerAddress);
+        var grid = Page.Locator("igc-grid-lite");
+        await Expect(grid.GetByText("Units In Stock")).ToBeVisibleAsync();
+
+        await Page.Locator("#hide-stock-button").ClickAsync();
+
+        await Expect(grid.GetByText("Units In Stock")).ToHaveCountAsync(0);
+        await Expect(grid.GetByText("Unit Price")).ToBeVisibleAsync();
+    }
+
     // Without the options form, activate is dropped when no field is given: grid-lite reads the null column
     // argument of its deprecated positional overload as an options object.
     [Test]

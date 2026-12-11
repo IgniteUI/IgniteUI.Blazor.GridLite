@@ -14,6 +14,15 @@ This release updates to `igniteui-grid-lite` version `0.12.0` ([see changelog](h
 ### Added
 
 - The package targets .NET 11 (`net11.0`).
+- Client scripts: the `_content/IgniteUI.Blazor.GridLite/api.js` module exports `registerScript`, `removeScript` and lit-html's `html` tag (typings in `api.d.ts`). `*Script` parameters name a registered function:
+  - `IgbGridLiteColumn.CellTemplateScript` and `HeaderTemplateScript` render cells and headers.
+  - `IgbGridLiteColumn.SortComparerScript` sets a custom sort comparer.
+  - `IgbGridLite.SortingScript`, `SortedScript`, `FilteringScript` and `FilteredScript` handle the grid's events in the browser, before the event callbacks. `SortingScript` and `FilteringScript` can cancel or change the operation; the `Sorting` and `Filtering` callbacks are raised either way.
+
+  `IgniteUI.Blazor.Lite` has the same `api.js`; an app can import either one, depending on the packages it uses.
+
+- Icons: `api.js` exports `registerIcon`, `registerIconFromText` and `setIconRef` from `igniteui-webcomponents`.
+- Theme: `api.js` exports `configureTheme` from `igniteui-webcomponents`.
 
 ### Changed
 
@@ -22,6 +31,10 @@ This release updates to `igniteui-grid-lite` version `0.12.0` ([see changelog](h
 ### Removed
 
 - **BREAKING**: The `net8.0` and `net9.0` targets. .NET 8 and .NET 9 reached end of support on 2026-11-10. Apps on those versions can stay on 1.x.
+
+### Fixed
+
+- Changes to `IgbGridLiteColumn` parameters after the first render, such as `Hidden` or `Width`, did not reach the grid. [igniteui-grid-lite#95](https://github.com/IgniteUI/igniteui-grid-lite/issues/95)
 
 ## 1.0.0 - 2026-10-12
 
