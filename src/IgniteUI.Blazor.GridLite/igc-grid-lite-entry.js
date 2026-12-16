@@ -313,7 +313,6 @@ export const blazor_igc_grid_lite = {
 
 store.events.addEventListener('registered', (e) => blazor_igc_grid_lite.scriptRegistered(e.detail));
 
-
 // Column kinds, as in Internal/ColumnarBatch.cs (ColumnarKind); numbers (0) are the default.
 const BOOLEAN = 1;
 const STRING = 2;
