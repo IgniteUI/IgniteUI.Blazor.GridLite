@@ -25,6 +25,8 @@
     <IsTrimmable>true</IsTrimmable>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <!-- Required by the [JSImport] source generator (Internal/ColumnarInterop.cs). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <!-- Adds the branch to the nuspec's repository element; the url comes from RepositoryUrl above and the

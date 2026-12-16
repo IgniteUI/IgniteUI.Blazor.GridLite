@@ -8,6 +8,13 @@ export const blazor_igc_grid_lite = {
   dotNetRefs: new Map(),
   // An AbortController per grid; aborting it removes that grid's event listeners.
   listeners: new Map(),
+  // Rows from setColumnarData, waiting for the grid's renderGrid call.
+  pendingData: new Map(),
+
+  // This module's URL, so JSHost imports the same instance (Internal/ColumnarInterop.cs).
+  moduleUrl() {
+    return import.meta.url;
+  },
 
   renderGrid(dotNetObject, gridElement, options) {
     const config = JSON.parse(options);
@@ -16,7 +23,10 @@ export const blazor_igc_grid_lite = {
       IgcGridLite.register();
     }
 
-    gridElement.data = config.data;
+    // Without config.data the rows came through setColumnarData.
+    const pending = this.pendingData.get(config.id);
+    this.pendingData.delete(config.id);
+    gridElement.data = config.data !== undefined ? config.data : (pending ?? []);
 
     if (config.autoGenerate !== undefined) {
       gridElement.autoGenerate = config.autoGenerate;
@@ -172,6 +182,7 @@ export const blazor_igc_grid_lite = {
   },
 
   destroyGrid(id) {
+    this.pendingData.delete(id);
     const grid = this.grids.get(id);
     if (grid) {
       this.listeners.get(id).abort();
@@ -192,3 +203,164 @@ export const blazor_igc_grid_lite = {
     return grid ? grid.totalItems : 0;
   },
 };
+
+// Column kinds, as in Internal/ColumnarBatch.cs (ColumnarKind); numbers (0) are the default.
+const BOOLEAN = 1;
+const STRING = 2;
+const OBJECT = 3;
+const JSON_TEXT = 4;
+const LIST = 5;
+const KIND_MASK = 7;
+const MISSING_AS_NULL = 8;
+
+let utf16Decoder;
+
+/**
+ * Called synchronously through [JSImport] on Blazor WebAssembly (Internal/ColumnarInterop.cs) instead of sending
+ * `data` in the config. Builds the same rows JSON.parse would. With `render`, they wait for renderGrid; otherwise they
+ * replace the grid's data.
+ */
+export function setColumnarData(id, render, count, names, kinds, parents, sizes, numbers, chars, lengths) {
+  const grid = blazor_igc_grid_lite.grids.get(id);
+  if (!render && !grid) {
+    return;
+  }
+
+  // MemoryViews are only valid during this call: copy them out.
+  const rows = decodeColumnarRows(
+    count,
+    names,
+    kinds.slice(),
+    parents.slice(),
+    sizes.slice(),
+    numbers.slice(),
+    chars.slice(),
+    lengths.slice(),
+  );
+
+  if (render) {
+    blazor_igc_grid_lite.pendingData.set(id, rows);
+  } else {
+    grid.data = rows;
+  }
+}
+
+function decodeColumnarRows(count, names, kinds, parents, sizes, numbers, chars, lengths) {
+  // All strings in one decode; ignoreBOM keeps a leading U+FEFF as text.
+  if (!utf16Decoder) {
+    utf16Decoder = new TextDecoder('utf-16le', { ignoreBOM: true });
+  }
+  const text = chars.length > 0 ? utf16Decoder.decode(chars) : '';
+
+  // Each column owns sizes[c] slots: of `numbers` for numbers, booleans and objects, of `lengths` for strings, JSON
+  // text and collections. String and JSON text is back to back in `text`, column after column.
+  const columnCount = names.length;
+  const slotAt = new Array(columnCount);
+  const textAt = new Array(columnCount);
+  const children = Array.from({ length: columnCount }, () => []);
+  const itemColumns = [];
+  let numberSlot = 0;
+  let lengthSlot = 0;
+  let textPosition = 0;
+  for (let c = 0; c < columnCount; c++) {
+    const kind = kinds[c] & KIND_MASK;
+    if (kind === STRING || kind === JSON_TEXT || kind === LIST) {
+      slotAt[c] = lengthSlot;
+      if (kind !== LIST) {
+        textAt[c] = textPosition;
+        for (let i = 0; i < sizes[c]; i++) {
+          const length = lengths[lengthSlot + i];
+          if (length > 0) {
+            textPosition += length;
+          }
+        }
+      }
+      lengthSlot += sizes[c];
+    } else {
+      slotAt[c] = numberSlot;
+      numberSlot += sizes[c];
+    }
+    (parents[c] < 0 ? itemColumns : children[parents[c]]).push(c);
+  }
+
+  const rows = new Array(count);
+  for (let i = 0; i < count; i++) {
+    rows[i] = {};
+  }
+  for (const c of itemColumns) {
+    valuesOf(c, rows);
+  }
+  return rows;
+
+  // A column's value per slot. A missing value is null when the column writes it, else undefined (no key). With
+  // `targets` (the objects of its table's rows; null or undefined where there is none), the values are set on them as
+  // they are read; otherwise they are returned.
+  function valuesOf(c, targets) {
+    const kind = kinds[c] & KIND_MASK;
+    const missing = (kinds[c] & MISSING_AS_NULL) !== 0 ? null : undefined;
+    const name = names[c];
+    const size = sizes[c];
+    const at = slotAt[c];
+    const values = targets ? undefined : new Array(size);
+    const put = (i, value) => {
+      if (values) {
+        values[i] = value;
+      } else if (targets[i] != null && value !== undefined) {
+        targets[i][name] = value;
+      }
+    };
+
+    switch (kind) {
+      case STRING:
+      case JSON_TEXT: {
+        let position = textAt[c];
+        for (let i = 0; i < size; i++) {
+          const length = lengths[at + i];
+          if (length < 0) {
+            put(i, missing);
+            continue;
+          }
+          const value = text.substring(position, position + length);
+          position += length;
+          put(i, kind === JSON_TEXT ? JSON.parse(value) : value);
+        }
+        break;
+      }
+      case LIST: {
+        // The one child column holds every row's elements back to back.
+        const elements = valuesOf(children[c][0]);
+        let element = 0;
+        for (let i = 0; i < size; i++) {
+          const length = lengths[at + i];
+          if (length < 0) {
+            put(i, missing);
+            continue;
+          }
+          put(i, elements.slice(element, element + length));
+          element += length;
+        }
+        break;
+      }
+      case OBJECT: {
+        const objects = new Array(size);
+        for (let i = 0; i < size; i++) {
+          objects[i] = numbers[at + i] === numbers[at + i] ? {} : missing;
+        }
+        for (const child of children[c]) {
+          valuesOf(child, objects);
+        }
+        for (let i = 0; i < size; i++) {
+          put(i, objects[i]);
+        }
+        break;
+      }
+      default: {
+        for (let i = 0; i < size; i++) {
+          const value = numbers[at + i];
+          put(i, value !== value ? missing : kind === BOOLEAN ? value === 1 : value);
+        }
+      }
+    }
+    return values;
+  }
+}
