@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <PackageId>IgniteUI.Blazor.GridLite</PackageId>
     <Description>Ignite UI GridLite Blazor wrapper</Description>
     <Authors>Infragistics</Authors>
@@ -25,6 +25,8 @@
     <IsTrimmable>true</IsTrimmable>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <!-- Required by the [JSImport] source generator (Internal/ColumnarInterop.cs). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <!-- Adds the branch to the nuspec's repository element; the url comes from RepositoryUrl above and the
