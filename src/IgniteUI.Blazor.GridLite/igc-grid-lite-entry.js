@@ -290,9 +290,9 @@ export const blazor_igc_grid_lite = {
     this.pendingData.delete(id);
     const grid = this.grids.get(id);
     if (grid) {
-      this.listeners.get(id).abort();
+      this.listeners.get(id)?.abort();
       this.listeners.delete(id);
-      this.scriptStates.get(id).observer.disconnect();
+      this.scriptStates.get(id)?.observer.disconnect();
       this.scriptStates.delete(id);
       this.grids.delete(id);
       this.dotNetRefs.delete(id);
