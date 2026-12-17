@@ -67,6 +67,40 @@ public partial class IgbGridLiteColumn : ComponentBase
     [Parameter]
     public bool FilteringCaseSensitive { get; set; }
 
+    /// <summary>
+    /// The name of a client-side function, registered with <c>registerScript</c> from
+    /// <c>_content/IgniteUI.Blazor.GridLite/api.js</c>, that renders the column's cells.
+    /// </summary>
+    /// <remarks>
+    /// Receives grid-lite's cell context (<c>value</c>, <c>column</c>, <c>row</c>, <c>parent</c>) and returns the cell
+    /// content, such as a template built with the module's <c>html</c> tag. A name registered later applies when it
+    /// registers.
+    /// </remarks>
+    [Parameter]
+    public string? CellTemplateScript { get; set; }
+
+    /// <summary>
+    /// The name of a client-side function, registered with <c>registerScript</c> from
+    /// <c>_content/IgniteUI.Blazor.GridLite/api.js</c>, that renders the column's header.
+    /// </summary>
+    /// <remarks>
+    /// Receives grid-lite's header context (<c>column</c>, <c>parent</c>) and returns the header content, such as a
+    /// template built with the module's <c>html</c> tag. A name registered later applies when it registers.
+    /// </remarks>
+    [Parameter]
+    public string? HeaderTemplateScript { get; set; }
+
+    /// <summary>
+    /// The name of a client-side function, registered with <c>registerScript</c> from
+    /// <c>_content/IgniteUI.Blazor.GridLite/api.js</c>, that compares two of the column's values when it sorts.
+    /// </summary>
+    /// <remarks>
+    /// Called as <c>(a, b) =&gt; number</c> with the two values; returns a negative number, zero or a positive number,
+    /// like <c>Array.prototype.sort</c>'s comparer. A name registered later applies when it registers.
+    /// </remarks>
+    [Parameter]
+    public string? SortComparerScript { get; set; }
+
     // TODO: CellTemplate and HeaderTemplate as RenderFragment<T> parameters here, with context types
     // mirroring igniteui-grid-lite's IgcCellContext and IgcHeaderContext, once templates are supported.
 }

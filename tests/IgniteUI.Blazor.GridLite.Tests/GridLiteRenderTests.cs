@@ -84,10 +84,29 @@ public class GridLiteRenderTests : GridLiteTestBase
         {
             "hidden", "resizable", "sortable", "filterable",
             "sorting-case-sensitive", "filtering-case-sensitive", "data-type",
+            "data-cell-template-script", "data-header-template-script", "data-sort-comparer-script",
         })
         {
             Assert.False(column.HasAttribute(attribute), $"expected no '{attribute}' attribute");
         }
+    }
+
+    // The client reads these attributes to set the column's functions; the column itself makes no interop calls.
+    [Fact]
+    public void Column_RendersScriptNames_AsAttributes()
+    {
+        var cut = RenderGrid(ps => ps
+            .AddChildContent<IgbGridLiteColumn>(c => c
+                .Add(x => x.Field, nameof(TestItem.Name))
+                .Add(x => x.CellTemplateScript, "nameCell")
+                .Add(x => x.HeaderTemplateScript, "nameHeader")
+                .Add(x => x.SortComparerScript, "byLength")));
+
+        var column = cut.Find("igc-grid-lite-column");
+        Assert.Equal("nameCell", column.GetAttribute("data-cell-template-script"));
+        Assert.Equal("nameHeader", column.GetAttribute("data-header-template-script"));
+        Assert.Equal("byLength", column.GetAttribute("data-sort-comparer-script"));
+        GridApi.VerifyInvoke("blazor_igc_grid_lite.renderGrid", calledTimes: 1);
     }
 
     [Fact]

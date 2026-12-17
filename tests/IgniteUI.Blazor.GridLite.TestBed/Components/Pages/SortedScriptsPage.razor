@@ -1,0 +1,17 @@
+@page "/scripts-sorted"
+@using IgniteUI.Blazor.GridLite.TestBed.Components.Models
+
+<h1>Script parameters with an initial sort</h1>
+
+<IgbGridLite TItem="NwindDataItem" Data="data" SortingExpressions="sort">
+    <IgbGridLiteColumn Field="@nameof(NwindDataItem.ProductName)"
+                       Header="Product Name"
+                       Sortable
+                       SortComparerScript="testbed.byLength" />
+</IgbGridLite>
+
+@code {
+    private readonly GridData data = new();
+    private readonly List<IgbGridLiteSortingExpression> sort =
+        [new() { Key = nameof(NwindDataItem.ProductName), Direction = GridLiteSortingDirection.Ascending }];
+}

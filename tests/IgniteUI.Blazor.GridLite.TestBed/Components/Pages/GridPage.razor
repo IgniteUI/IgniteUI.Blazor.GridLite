@@ -16,12 +16,15 @@
                        Sortable />
     <IgbGridLiteColumn Field="@nameof(NwindDataItem.UnitsInStock)"
                        Header="Units In Stock"
-                       DataType="GridLiteColumnDataType.Number" />
+                       DataType="GridLiteColumnDataType.Number"
+                       Hidden="stockHidden" />
 </IgbGridLite>
 
 <p id="last-filtering">@lastFiltering</p>
 
 <button id="navigate-button" @onclick="@(() => grid.NavigateToAsync(3, activate: true))">Navigate</button>
+
+<button id="hide-stock-button" @onclick="@(() => stockHidden = true)">Hide Units In Stock</button>
 
 <button id="bind-filtered-button" @onclick="BindFiltered">Bind Filtered</button>
 <p id="filtered-bound">@filtered.HasDelegate</p>
@@ -32,6 +35,7 @@
     private IgbGridLite<NwindDataItem> grid = null!;
     private EventCallback<IgbGridLiteFilteredEventArgs> filtered;
     private string lastFiltering = "none";
+    private bool stockHidden;
     private int filteredCount;
 
     private void BindFiltered() => filtered = EventCallback.Factory.Create<IgbGridLiteFilteredEventArgs>(this, OnFiltered);
