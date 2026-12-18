@@ -42,8 +42,10 @@ Push-Location -LiteralPath $projectDirectory
 try {
     # --omit dev excludes vite (build tooling, never shipped); igniteui-grid-lite and its resolved
     # runtime tree (igniteui-webcomponents, lit, @lit/context) are not devDependencies.
+    # --validate fails instead of skipping when the ajv devDependencies are missing.
     npx --no-install cyclonedx-npm `
         --omit dev `
+        --validate `
         --spec-version $SpecVersion `
         --output-format JSON `
         --output-file $resolvedOutputFile
